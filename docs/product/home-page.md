@@ -25,7 +25,7 @@ Use a three-column layout:
 
 ## Feed structure
 
-1. **Feed tabs:** For You and Following. Do not imply algorithmic ranking is finalized; the initial MVP may use a simple, explainable ranking.
+1. **Default feed:** For You is the default and first-open feed. The feed may recommend relevant public posts beyond followed accounts. A Following feed can be added as a secondary tab later; it is not the default.
 2. **Stories row:** horizontal list of followed accounts' active stories, plus the user's Add Story entry.
 3. **Post composer:** text, image, and video entry points. Clearly show upload progress and failure states.
 4. **Post card:** avatar, display name, @username, timestamp, optional audience indicator, post text/media, and actions for like, comment, share, and bookmark.
