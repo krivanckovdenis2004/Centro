@@ -1,9 +1,7 @@
 import { FirebaseError } from "firebase/app";
 import type { User } from "firebase/auth";
 import {
-  collection, doc, getCountFromServer, getDoc, limit, onSnapshot, orderBy, query,
-  runTransaction, serverTimestamp, updateDoc, where, writeBatch,
-  type Timestamp, type Unsubscribe,
+  doc, getDoc, runTransaction, serverTimestamp, updateDoc, writeBatch,
 } from "firebase/firestore";
 import { db } from "./client";
 
@@ -168,29 +166,3 @@ export async function saveAppearancePreference(user: User, appearance: Appearanc
   });
 }
 
-export function subscribeToCentroPosts(
-  centroId: string, onPosts: (posts: Array<{id:string;text:string;createdAt:Timestamp|null;likesCount:number;commentsCount:number}>)=>void,
-  onError: (error: unknown) => void,
-): Unsubscribe {
-  if (!db) throw new Error("Firebase не настроен.");
-  const postsQuery = query(
-    collection(db, "posts"), where("authorCentroId", "==", centroId),
-    orderBy("createdAt", "desc"), limit(50),
-  );
-  return onSnapshot(postsQuery, (snapshot) => onPosts(snapshot.docs.map((post) => {
-    const data = post.data();
-    return {
-      id: post.id, text: data.text as string,
-      createdAt: (data.createdAt as Timestamp | undefined) ?? null,
-      likesCount: data.likesCount as number, commentsCount: data.commentsCount as number,
-    };
-  })), onError);
-}
-
-export async function countCentroPosts(user: User, centroId: string): Promise<number> {
-  if (!db) return 0;
-  const privateSnapshot = await getDoc(doc(db, "users_private", user.uid));
-  if (privateSnapshot.data()?.centroId !== centroId) throw new Error("Недостаточно прав.");
-  const result = await getCountFromServer(query(collection(db, "posts"), where("authorCentroId", "==", centroId)));
-  return result.data().count;
-}
