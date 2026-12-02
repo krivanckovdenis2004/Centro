@@ -1,6 +1,10 @@
 'use client';
 
+import { onAuthStateChanged, type User } from "firebase/auth";
+import { type Timestamp } from "firebase/firestore";
 import { useEffect, useState, type ReactNode } from "react";
+import { auth } from "@/lib/firebase/client";
+import { createPost, getPostAuthor, subscribeToPosts, type CentroPost, type PostAuthor } from "@/lib/firebase/posts";
 
 type IconName =
   | "home" | "play" | "message" | "bell" | "bookmark" | "users"
@@ -60,26 +64,42 @@ const stories = [
   { name: "Михаил", initials: "М" },
 ];
 
-const initialPosts = [
-  {
-    id: 1, name: "Александр Волков", handle: "@alex.volkov", time: "18 мин. назад",
-    initials: "АВ", text: "Иногда лучшие идеи приходят тогда, когда просто останавливаешься и смотришь вокруг. Хорошего всем дня! ✨",
-    likes: 128, comments: 24, tag: "Образ жизни",
-  },
-  {
-    id: 2, name: "Мария Смирнова", handle: "@maria.s", time: "42 мин. назад",
-    initials: "МС", text: "Начинаю осваивать новые возможности и знакомиться с интересными людьми. Рада быть здесь 🖤",
-    likes: 86, comments: 12, tag: "Знакомства",
-  },
-];
+function initials(name: string) {
+  return name.trim().split(" ").filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "?";
+}
+
+function formatPostTime(timestamp: Timestamp | null) {
+  if (!timestamp) return "только что";
+  const elapsed = Math.max(0, Date.now() - timestamp.toMillis());
+  if (elapsed < 60_000) return "только что";
+  if (elapsed < 3_600_000) return Math.floor(elapsed / 60_000) + " мин. назад";
+  if (elapsed < 86_400_000) return Math.floor(elapsed / 3_600_000) + " ч. назад";
+  return timestamp.toDate().toLocaleDateString("ru-RU");
+}
+
+function postErrorText(error: unknown) {
+  const code = error && typeof error === "object" && "code" in error
+    ? String((error as { code?: string }).code)
+    : "";
+  if (code === "permission-denied") return "Войдите и подтвердите email, чтобы публиковать записи.";
+  if (code === "unavailable") return "Firebase временно недоступен. Попробуйте ещё раз.";
+  return error instanceof Error ? error.message : "Не удалось выполнить действие. Попробуйте ещё раз.";
+}
 
 export default function HomePage() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [tab, setTab] = useState<"for-you" | "following">("for-you");
   const [message, setMessage] = useState("");
-  const [posts, setPosts] = useState(initialPosts);
-  const [liked, setLiked] = useState<number[]>([]);
+  const [posts, setPosts] = useState<CentroPost[]>([]);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [postAuthor, setPostAuthor] = useState<PostAuthor | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [loadingPosts, setLoadingPosts] = useState(true);
+  const [posting, setPosting] = useState(false);
+  const [feedError, setFeedError] = useState("");
+  const [composerError, setComposerError] = useState("");
   const [activeNav, setActiveNav] = useState("Главная");
+  const isVerified = Boolean(currentUser?.emailVerified);
 
   useEffect(() => {
     const saved = window.localStorage.getItem("centro-theme");
@@ -91,17 +111,69 @@ export default function HomePage() {
     document.documentElement.dataset.theme = theme;
   }, [theme]);
 
+  useEffect(() => {
+    if (!auth) {
+      setAuthReady(true);
+      return;
+    }
+    return onAuthStateChanged(auth, (user) => {
+      setCurrentUser(user);
+      setAuthReady(true);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !currentUser?.emailVerified) {
+      setPostAuthor(null);
+      return;
+    }
+    let active = true;
+    getPostAuthor(currentUser)
+      .then((profile) => { if (active) setPostAuthor(profile); })
+      .catch(() => { if (active) setPostAuthor(null); });
+    return () => { active = false; };
+  }, [authReady, currentUser]);
+
+  useEffect(() => {
+    if (!authReady) return;
+    if (!currentUser?.emailVerified) {
+      setPosts([]);
+      setLoadingPosts(false);
+      return;
+    }
+    setFeedError("");
+    setLoadingPosts(true);
+    return subscribeToPosts(
+      (nextPosts) => {
+        setPosts(nextPosts);
+        setLoadingPosts(false);
+      },
+      (error) => {
+        setFeedError(postErrorText(error));
+        setLoadingPosts(false);
+      },
+    );
+  }, [authReady, currentUser]);
+
   function toggleTheme() {
     const next = theme === "light" ? "dark" : "light";
     setTheme(next);
     window.localStorage.setItem("centro-theme", next);
   }
 
-  function publishPost() {
+  async function publishPost() {
     const text = message.trim();
-    if (!text) return;
-    setPosts([{ id: Date.now(), name: "Вы", handle: "@your.username", time: "только что", initials: "ВЫ", text, likes: 0, comments: 0, tag: "Новая публикация" }, ...posts]);
-    setMessage("");
+    if (!text || !currentUser || !isVerified || posting) return;
+    setPosting(true);
+    setComposerError("");
+    try {
+      await createPost(currentUser, text);
+      setMessage("");
+    } catch (error) {
+      setComposerError(postErrorText(error));
+    } finally {
+      setPosting(false);
+    }
   }
 
   return (
@@ -148,31 +220,48 @@ export default function HomePage() {
         </section>
 
         <section className="composer card">
-          <div className="avatar avatar-dark">В</div>
+          <div className="avatar avatar-dark">{postAuthor ? initials(postAuthor.displayName) : currentUser ? "ВЫ" : "?"}</div>
           <div className="composer-main">
-            <textarea id="post-composer" value={message} onChange={(e) => setMessage(e.target.value)} placeholder="О чём хотите рассказать?" rows={2} />
+            <textarea id="post-composer" value={message} onChange={(event) => setMessage(event.target.value)}
+              placeholder={isVerified ? "О чём хотите рассказать?" : "Войдите, чтобы написать публикацию"}
+              maxLength={1000} rows={2} disabled={!isVerified || posting} />
             <div className="composer-footer">
-              <div className="composer-tools"><button aria-label="Добавить фото"><Icon name="image" /></button><button aria-label="Добавить эмоцию"><Icon name="smile" /></button></div>
-              <button className="publish-button" onClick={publishPost} disabled={!message.trim()}><Icon name="send" size={16} /> Опубликовать</button>
+              <div className="composer-tools">
+                <button aria-label="Добавить фото" disabled title="Фото появятся в следующем обновлении"><Icon name="image" /></button>
+                <button aria-label="Добавить эмоцию" disabled title="Эмодзи появятся в следующем обновлении"><Icon name="smile" /></button>
+              </div>
+              <button className="publish-button" onClick={publishPost} disabled={!isVerified || !message.trim() || posting}>
+                <Icon name="send" size={16} /> {posting ? "Сохраняем…" : "Опубликовать"}
+              </button>
             </div>
+            {!isVerified && <p className="feed-state">Для публикаций войдите в аккаунт и подтвердите email. <a href="/auth">Войти или зарегистрироваться</a></p>}
+            {composerError && <p className="feed-error" role="alert">{composerError}</p>}
+            <p className="character-count">{message.length}/1000</p>
           </div>
         </section>
 
         <div className="posts-heading"><h2>Лента публикаций</h2><span>{tab === "for-you" ? "Подобрано для вас" : "От ваших подписок"}</span></div>
-        <div className="posts-list">
-          {posts.map((post) => <article className="post card" key={post.id}>
-            <div className="post-header"><div className="avatar avatar-soft">{post.initials}</div><div className="post-author"><strong>{post.name}</strong><span>{post.handle} · {post.time}</span></div><button className="icon-button more-button" aria-label="Дополнительно"><Icon name="more" /></button></div>
-            <p className="post-text">{post.text}</p>
-            <div className="post-tag"><Icon name="hash" size={14} /> {post.tag}</div>
-            <div className="post-actions">
-              <button className={liked.includes(post.id) ? "liked" : ""} onClick={() => setLiked((current) => current.includes(post.id) ? current.filter((id) => id !== post.id) : [...current, post.id])}><Icon name="heart" /> <span>{post.likes + (liked.includes(post.id) ? 1 : 0)}</span></button>
-              <button><Icon name="comment" /> <span>{post.comments}</span></button>
-              <button><Icon name="share" /> <span>Поделиться</span></button>
-              <button className="save-action" aria-label="Сохранить"><Icon name="bookmark" /></button>
-            </div>
-          </article>)}
+        <div className="posts-list" aria-live="polite">
+          {loadingPosts ? <div className="feed-state">Загружаем публикации…</div>
+            : feedError ? <div className="feed-error" role="alert">{feedError}</div>
+            : !isVerified ? <div className="feed-state">Войдите и подтвердите email, чтобы читать ленту.</div>
+            : posts.length === 0 ? <div className="feed-state">Пока нет публикаций. Расскажите о себе первым.</div>
+            : posts.map((post) => <article className="post card" key={post.id}>
+              <div className="post-header">
+                <div className="avatar avatar-soft">{initials(post.authorDisplayName)}</div>
+                <div className="post-author"><strong>{post.authorDisplayName}</strong><span>@{post.authorUsername} · {formatPostTime(post.createdAt)}</span></div>
+                <button className="icon-button more-button" aria-label="Дополнительно"><Icon name="more" /></button>
+              </div>
+              <p className="post-text">{post.text}</p>
+              <div className="post-actions">
+                <button disabled title="Лайки будут добавлены позже"><Icon name="heart" /> <span>{post.likesCount}</span></button>
+                <button disabled title="Комментарии будут добавлены позже"><Icon name="comment" /> <span>{post.commentsCount}</span></button>
+                <button disabled title="Поделиться можно будет позже"><Icon name="share" /> <span>Поделиться</span></button>
+                <button className="save-action" aria-label="Сохранить" disabled title="Закладки будут добавлены позже"><Icon name="bookmark" /></button>
+              </div>
+            </article>)}
         </div>
-        <div className="demo-note">Это демонстрационный интерфейс. Публикации пока хранятся только в состоянии страницы и не отправляются на сервер.</div>
+        <div className="demo-note">Текстовые публикации сохраняются в Firestore. Лайки, комментарии и медиа пока не подключены.</div>
       </section>
 
       <aside className="right-sidebar">
