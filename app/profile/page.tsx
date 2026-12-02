@@ -67,6 +67,10 @@ export default function ProfilePage() {
   }, []);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "reels") setTab("reels");
+  }, []);
+
+  useEffect(() => {
     if (!profile) return;
     setUsername(profile.username);
     setDisplayName(profile.displayName);
