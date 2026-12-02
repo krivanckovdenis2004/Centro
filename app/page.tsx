@@ -4,6 +4,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { type Timestamp } from "firebase/firestore";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { auth } from "@/lib/firebase/client";
+import { saveAppearancePreference } from "@/lib/firebase/profiles";
 import { createComment, createPost, getPostAuthor, subscribeToComments, subscribeToPostLike, subscribeToPosts, togglePostLike, type CentroComment, type CentroPost, type PostAuthor } from "@/lib/firebase/posts";
 
 type IconName =
@@ -267,6 +268,7 @@ export default function HomePage() {
     const next = theme === "light" ? "dark" : "light";
     setTheme(next);
     window.localStorage.setItem("centro-theme", next);
+    if (currentUser?.emailVerified) void saveAppearancePreference(currentUser, next).catch(() => undefined);
   }
 
   async function publishPost() {
@@ -291,17 +293,21 @@ export default function HomePage() {
         <button className="create-button" onClick={() => document.getElementById("post-composer")?.focus()}><Icon name="plus" size={19} /> Создать публикацию</button>
         <nav className="main-nav" aria-label="Главная навигация">
           <div className="nav-caption">МЕНЮ</div>
-          {navigation.map((item) => (
+          {navigation.map((item) => item.label === "Мой профиль" ? (
+            <a key={item.label} className={`nav-item ${activeNav === item.label ? "active" : ""}`} href="/profile">
+              <Icon name={item.icon} /><span>{item.label}</span>
+            </a>
+          ) : (
             <button key={item.label} className={`nav-item ${activeNav === item.label ? "active" : ""}`} onClick={() => setActiveNav(item.label)}>
               <Icon name={item.icon} /><span>{item.label}</span>{item.badge && <span className="nav-badge">{item.badge}</span>}
             </button>
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <a className="nav-item" href="/auth"><Icon name="user" /><span>Войти / создать аккаунт</span></a>
+          <a className="nav-item" href={currentUser ? "/profile" : "/auth"}><Icon name="user" /><span>{currentUser ? "Мой профиль" : "Войти / создать аккаунт"}</span></a>
           <button className="nav-item" onClick={toggleTheme}><Icon name={theme === "light" ? "moon" : "sun"} /><span>{theme === "light" ? "Тёмная тема" : "Светлая тема"}</span></button>
-          <button className="nav-item" onClick={() => setActiveNav("Настройки")}><Icon name="settings" /><span>Настройки</span></button>
-          <div className="mini-profile"><div className="avatar avatar-dark">В</div><div className="profile-copy"><strong>Ваш профиль</strong><span>@your.username</span></div><Icon name="more" size={18} /></div>
+          <a className="nav-item" href="/settings"><Icon name="settings" /><span>Настройки</span></a>
+          <a className="mini-profile" href="/profile"><div className="avatar avatar-dark">{postAuthor ? initials(postAuthor.displayName) : "?"}</div><div className="profile-copy"><strong>{postAuthor?.displayName ?? "Ваш профиль"}</strong><span>@{postAuthor?.username ?? "your.username"}</span></div><Icon name="more" size={18} /></a>
         </div>
       </aside>
 
@@ -374,7 +380,7 @@ export default function HomePage() {
       </aside>
 
       <nav className="mobile-nav" aria-label="Мобильная навигация">
-        <button className="active" aria-label="Главная"><Icon name="home" /></button><button aria-label="Reels"><Icon name="play" /></button><button aria-label="Создать"><Icon name="plus" /></button><button aria-label="Сообщения"><Icon name="message" /></button><button aria-label="Профиль"><Icon name="user" /></button>
+        <button className="active" aria-label="Главная"><Icon name="home" /></button><button aria-label="Reels"><Icon name="play" /></button><button aria-label="Создать"><Icon name="plus" /></button><button aria-label="Сообщения"><Icon name="message" /></button><a className="mobile-nav-link" aria-label="Профиль" href="/profile"><Icon name="user" /></a>
       </nav>
     </main>
   );
