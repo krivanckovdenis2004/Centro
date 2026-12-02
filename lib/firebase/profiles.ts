@@ -2,6 +2,7 @@ import { FirebaseError } from "firebase/app";
 import type { User } from "firebase/auth";
 import {
   doc, getDoc, runTransaction, serverTimestamp, updateDoc, writeBatch,
+  type Timestamp,
 } from "firebase/firestore";
 import { db } from "./client";
 
