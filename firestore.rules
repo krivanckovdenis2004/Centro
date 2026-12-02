@@ -5,6 +5,8 @@ service cloud.firestore {
     // users_public/{centroId}: public profile fields only; no Firebase UID or contact details.
     // users_private/{uid}: uid, centroId, email, emailVerified, createdAt, updatedAt.
     // centroIds/{CTR-XXXXXXXX}: private mapping from public CENTRO ID to Firebase UID.
+    // users_private/{uid}/preferences/app: owner-only appearance preference.
+    // reels/{reelId}: verified-user read-only until trusted video publishing is available.
     // usernames/{username}: public username-to-CENTRO-ID mapping; no Firebase UID.
 
     function isAuthenticated() {
