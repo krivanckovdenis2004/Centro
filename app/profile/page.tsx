@@ -44,6 +44,7 @@ export default function ProfilePage() {
   const [reels, setReels] = useState<CentroReel[]>([]);
   const [tab, setTab] = useState<ProfileTab>("posts");
   const [loading, setLoading] = useState(true);
+  const [postsLoading, setPostsLoading] = useState(true);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -97,17 +98,18 @@ export default function ProfilePage() {
           setLoading(false);
         }
       });
-    const stopPosts = subscribeToCentroPosts(
-      // The feed query is realtime so newly published posts appear here immediately.
-      user.uid ? "" : "",
-      setPosts,
-      (subscriptionError) => { if (active) setError(errorLabel(subscriptionError)); },
-    );
-    return () => {
-      active = false;
-      stopPosts();
-    };
+    return () => { active = false; };
   }, [authReady, user]);
+
+  useEffect(() => {
+    if (!profile || !user?.emailVerified) return;
+    setPostsLoading(true);
+    return subscribeToCentroPosts(
+      profile.centroId,
+      (nextPosts) => { setPosts(nextPosts); setPostsLoading(false); },
+      (subscriptionError) => { setError(errorLabel(subscriptionError)); setPostsLoading(false); },
+    );
+  }, [profile, user]);
 
   useEffect(() => {
     if (!profile) return;
@@ -232,7 +234,7 @@ export default function ProfilePage() {
             <button type="button" role="tab" aria-selected={tab === "reels"} className={tab === "reels" ? "selected" : ""} onClick={() => setTab("reels")}>Reels и статистика</button>
           </div>
           {tab === "posts" ? (
-            posts.length ? <div className="profile-post-list">
+            postsLoading ? <div className="profile-empty"><p>Загружаем публикации…</p></div> : posts.length ? <div className="profile-post-list">
               {posts.map((post) => (
                 <article className="profile-post" key={post.id}>
                   <p>{post.text}</p>
