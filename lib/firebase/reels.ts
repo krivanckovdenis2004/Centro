@@ -1,4 +1,4 @@
-import { collection, limit, onSnapshot, orderBy, query, where, type Timestamp, type Unsubscribe } from "firebase/firestore";
+import { collection, limit, onSnapshot, orderBy, query, type Timestamp, type Unsubscribe } from "firebase/firestore";
 import { db } from "./client";
 
 export type CentroReel = {
@@ -18,8 +18,7 @@ export function subscribeToCentroReels(
 ): Unsubscribe {
   if (!db) throw new Error("Firebase не настроен.");
   const reelsQuery = query(
-    collection(db, "reels"),
-    where("authorCentroId", "==", centroId),
+    collection(db, "users_public", centroId, "reels"),
     orderBy("createdAt", "desc"),
     limit(50),
   );
