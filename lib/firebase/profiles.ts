@@ -1,7 +1,7 @@
 import { FirebaseError } from "firebase/app";
 import type { User } from "firebase/auth";
 import {
-  collection, doc, getDoc, getDocs, limit, onSnapshot, orderBy, query,
+  collection, doc, getCountFromServer, getDoc, limit, onSnapshot, orderBy, query,
   runTransaction, serverTimestamp, updateDoc, where, writeBatch,
   type Timestamp, type Unsubscribe,
 } from "firebase/firestore";
@@ -193,6 +193,6 @@ export async function countCentroPosts(user: User, centroId: string): Promise<nu
   if (!db) return 0;
   const privateSnapshot = await getDoc(doc(db, "users_private", user.uid));
   if (privateSnapshot.data()?.centroId !== centroId) throw new Error("Недостаточно прав.");
-  const posts = await getDocs(query(collection(db, "posts"), where("authorCentroId", "==", centroId)));
-  return posts.size;
+  const result = await getCountFromServer(query(collection(db, "posts"), where("authorCentroId", "==", centroId)));
+  return result.data().count;
 }
