@@ -127,7 +127,7 @@ service cloud.firestore {
         centroIdMapMatchesProfile(userId, request.resource.data.centroId) &&
         usernameMapMatchesProfile(userId, request.resource.data.username);
 
-      allow update: if isOwner(userId) && uidNotModified() &&
+      allow update: if isOwner(userId) && isDocOwner() && uidNotModified() &&
         isValidPublicProfile(userId, request.resource.data) &&
         request.resource.data.centroId == resource.data.centroId &&
         request.resource.data.username == resource.data.username &&
@@ -148,7 +148,7 @@ service cloud.firestore {
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time;
 
-      allow update: if isOwner(userId) && uidNotModified() &&
+      allow update: if isOwner(userId) && isDocOwner() && uidNotModified() &&
         isValidPrivateProfile(userId, request.resource.data) &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.updatedAt == request.time &&
