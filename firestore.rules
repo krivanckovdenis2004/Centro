@@ -283,6 +283,30 @@ service cloud.firestore {
         commentAuthorMatchesProfile(data);
     }
 
+    function hasLikeCounterIncreaseAfterCreate(postId) {
+      let postPath = /databases/$(database)/documents/posts/$(postId);
+      return exists(postPath) &&
+        getAfter(postPath).data.likesCount == get(postPath).data.likesCount + 1 &&
+        getAfter(postPath).data.diff(get(postPath).data).affectedKeys().hasOnly(['likesCount']);
+    }
+
+    function hasLikeCounterDecreaseAfterDelete(postId) {
+      let postPath = /databases/$(database)/documents/posts/$(postId);
+      return exists(postPath) && get(postPath).data.likesCount > 0 &&
+        getAfter(postPath).data.likesCount == get(postPath).data.likesCount - 1 &&
+        getAfter(postPath).data.diff(get(postPath).data).affectedKeys().hasOnly(['likesCount']);
+    }
+
+    function hasCommentCounterIncreaseAfterCreate(postId, commentId) {
+      let postPath = /databases/$(database)/documents/posts/$(postId);
+      return exists(postPath) &&
+        getAfter(postPath).data.commentsCount == get(postPath).data.commentsCount + 1 &&
+        getAfter(postPath).data.lastCommentId == commentId &&
+        getAfter(postPath).data.diff(get(postPath).data).affectedKeys()
+          .hasOnly(['commentsCount', 'lastCommentId']) &&
+        (!('lastCommentId' in get(postPath).data) || get(postPath).data.lastCommentId != commentId);
+    }
+
     function isValidLike(data, centroId) {
       return hasRequiredFields(data, ['authorCentroId', 'createdAt']) &&
         hasOnlyAllowedFields(data, ['authorCentroId', 'createdAt']) &&
@@ -350,14 +374,16 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/posts/$(postId));
 
         allow create: if exists(/databases/$(database)/documents/posts/$(postId)) &&
-          isValidLike(request.resource.data, likeCentroId);
+          isValidLike(request.resource.data, likeCentroId) &&
+          hasLikeCounterIncreaseAfterCreate(postId);
 
         allow update: if false;
 
         allow delete: if isVerified() &&
           exists(/databases/$(database)/documents/posts/$(postId)) &&
           currentUserOwnsCentroId(likeCentroId) &&
-          resource.data.authorCentroId == likeCentroId;
+          resource.data.authorCentroId == likeCentroId &&
+          hasLikeCounterDecreaseAfterDelete(postId);
       }
 
       match /comments/{commentId} {
@@ -365,7 +391,8 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/posts/$(postId));
 
         allow create: if exists(/databases/$(database)/documents/posts/$(postId)) &&
-          isValidComment(request.resource.data);
+          isValidComment(request.resource.data) &&
+          hasCommentCounterIncreaseAfterCreate(postId, commentId);
 
         allow update, delete: if false;
       }
