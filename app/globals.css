@@ -189,3 +189,10 @@ h2 { margin: 0; font-family: 'Manrope', sans-serif; font-size: 14px; font-weight
 .auth-back:hover { color: var(--text); }
 @media (max-width: 480px) { .auth-card { padding: 23px 18px; } }
 
+
+.feed-state, .feed-error { margin: 14px 0; border: 1px solid var(--line); border-radius: 12px; padding: 18px; background: var(--surface); color: var(--muted); line-height: 1.6; text-align: center; }
+.feed-state a { display: inline-block; margin-left: 6px; color: var(--text); font-weight: 700; text-decoration: underline; }
+.feed-error { color: #b33434; }
+.character-count { margin: 7px 0 0; color: var(--muted); font-size: 10px; text-align: right; }
+.composer textarea:disabled { cursor: not-allowed; opacity: .6; }
+.post-actions button:disabled, .composer-tools button:disabled { cursor: not-allowed; opacity: .45; }
