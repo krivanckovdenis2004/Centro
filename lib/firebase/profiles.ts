@@ -132,11 +132,9 @@ export async function updateCentroProfile(
     const oldUsernameRef = doc(db!, "usernames", oldUsername);
     const newUsernameRef = doc(db!, "usernames", username);
     const usernameChanged = username !== oldUsername;
-    const usernameSnapshots = usernameChanged
-      ? await Promise.all([transaction.get(oldUsernameRef), transaction.get(newUsernameRef)])
-      : [];
+    const newUsernameSnapshot = usernameChanged ? await transaction.get(newUsernameRef) : null;
 
-    if (usernameChanged && usernameSnapshots[1].exists()) throw new UsernameTakenError();
+    if (newUsernameSnapshot?.exists()) throw new UsernameTakenError();
 
     transaction.update(profileRef, {
       username, displayName, bio, photoUrl, updatedAt: serverTimestamp(),
