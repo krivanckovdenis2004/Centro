@@ -6,7 +6,7 @@ import { auth } from "@/lib/firebase/client";
 import { getCentroProfile, updateCentroProfile, type CentroProfile } from "@/lib/firebase/profiles";
 
 function initials(name: string) {
-  return name.trim().split(/\\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "?";
+  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "?";
 }
 function errorLabel(error: unknown) {
   if (error && typeof error === "object" && "code" in error && (error as {code?:string}).code === "permission-denied") {
