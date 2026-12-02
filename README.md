@@ -40,3 +40,21 @@ These choices are an initial proposal and will be validated before implementatio
 ## Status
 
 Project initialized. The application scaffold and implementation will follow in the next commits.
+
+
+## Run locally
+
+Requirements: Node.js 20.9 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000).
+
+## Current implementation status
+
+The repository now contains the initial Next.js App Router scaffold and a responsive monochrome home-feed prototype. The theme toggle, feed tabs, and local demo post interactions work in the browser.
+
+The current feed uses mock data. Authentication, persistent posts, uploads, messaging, notifications, recommendations, and production moderation are not connected yet.
