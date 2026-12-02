@@ -4,7 +4,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { type Timestamp } from "firebase/firestore";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { auth } from "@/lib/firebase/client";
-import { saveAppearancePreference } from "@/lib/firebase/profiles";
+import { getAppearancePreference, saveAppearancePreference } from "@/lib/firebase/profiles";
 import { createComment, createPost, getPostAuthor, subscribeToComments, subscribeToPostLike, subscribeToPosts, togglePostLike, type CentroComment, type CentroPost, type PostAuthor } from "@/lib/firebase/posts";
 
 type IconName =
@@ -230,6 +230,23 @@ export default function HomePage() {
       setAuthReady(true);
     });
   }, []);
+
+  useEffect(() => {
+    if (!authReady || !currentUser?.emailVerified) return;
+    let active = true;
+    getAppearancePreference(currentUser).then((preference) => {
+      if (!active) return;
+      if (preference === "system") {
+        const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+        setTheme(systemDark ? "dark" : "light");
+        window.localStorage.removeItem("centro-theme");
+      } else {
+        setTheme(preference);
+        window.localStorage.setItem("centro-theme", preference);
+      }
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [authReady, currentUser]);
 
   useEffect(() => {
     if (!authReady || !currentUser?.emailVerified) {
