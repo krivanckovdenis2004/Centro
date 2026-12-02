@@ -28,7 +28,7 @@ Open [http://localhost:3000](http://localhost:3000) and fill `.env.local` with t
 - Email verification is required before public profiles can be read.
 - Each account receives a permanent `CTR-XXXXXXXX` CENTRO ID and a unique username.
 - Public profile data lives in `users_public`. Email and verification state live in owner-only `users_private`.
-- `centroIds` and `usernames` contain only a UID and creation timestamp; they do not expose email addresses.
+- `centroIds` is a private ID-to-UID map that clients cannot read. `usernames` maps a public handle to a CENTRO ID and contains no Firebase UID.
 - Sign-in by CENTRO ID needs a protected server resolver. Until that is added, users sign in with email.
 
 ## Firebase configuration
