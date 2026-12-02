@@ -22,6 +22,7 @@ function generateCentroId() {
 export async function createCentroProfile(user: User, input: { displayName: string; username: string }) {
   if (!db) throw new Error("Firebase is not configured.");
   if (!user.email) throw new Error("Для аккаунта нужен email.");
+  const email = user.email;
 
   const publicRef = doc(db, "users_public", user.uid);
   const privateRef = doc(db, "users_private", user.uid);
@@ -38,8 +39,8 @@ export async function createCentroProfile(user: User, input: { displayName: stri
         const usernameSnapshot = await transaction.get(usernameRef);
         const profileSnapshot = await transaction.get(publicRef);
 
-        if (usernameSnapshot.exists()) throw new UsernameTakenError();
         if (profileSnapshot.exists()) return profileSnapshot.data().centroId as string;
+        if (usernameSnapshot.exists()) throw new UsernameTakenError();
         if (centroIdSnapshot.exists()) throw new CentroIdCollisionError();
 
         transaction.set(centroIdRef, { uid: user.uid, createdAt: serverTimestamp() });
@@ -56,7 +57,7 @@ export async function createCentroProfile(user: User, input: { displayName: stri
         });
         transaction.set(privateRef, {
           uid: user.uid,
-          email: user.email,
+          email,
           emailVerified: user.emailVerified,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
