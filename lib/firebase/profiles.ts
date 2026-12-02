@@ -1,5 +1,6 @@
+import { FirebaseError } from "firebase/app";
 import type { User } from "firebase/auth";
-import { doc, runTransaction, serverTimestamp, updateDoc } from "firebase/firestore";
+import { doc, getDoc, serverTimestamp, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "./client";
 
 export class UsernameTakenError extends Error {
@@ -9,8 +10,6 @@ export class UsernameTakenError extends Error {
   }
 }
 
-class CentroIdCollisionError extends Error {}
-
 function generateCentroId() {
   const bytes = crypto.getRandomValues(new Uint8Array(4));
   const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0"))
@@ -19,54 +18,60 @@ function generateCentroId() {
   return "CTR-" + suffix;
 }
 
-export async function createCentroProfile(user: User, input: { displayName: string; username: string }) {
+export async function createCentroProfile(
+  user: User,
+  input: { displayName: string; username: string },
+) {
   if (!db) throw new Error("Firebase is not configured.");
   if (!user.email) throw new Error("Для аккаунта нужен email.");
   const email = user.email;
-
-  const publicRef = doc(db, "users_public", user.uid);
-  const privateRef = doc(db, "users_private", user.uid);
   const username = input.username.trim().toLowerCase();
   const usernameRef = doc(db, "usernames", username);
+  const privateRef = doc(db, "users_private", user.uid);
+
+  if ((await getDoc(usernameRef)).exists()) throw new UsernameTakenError();
 
   for (let attempt = 0; attempt < 8; attempt += 1) {
     const centroId = generateCentroId();
     const centroIdRef = doc(db, "centroIds", centroId);
+    const publicRef = doc(db, "users_public", centroId);
+    const batch = writeBatch(db);
+
+    batch.set(centroIdRef, {
+      uid: user.uid,
+      createdAt: serverTimestamp(),
+    });
+    batch.set(usernameRef, {
+      centroId,
+      createdAt: serverTimestamp(),
+    });
+    batch.set(publicRef, {
+      centroId,
+      username,
+      displayName: input.displayName.trim(),
+      bio: "",
+      photoUrl: "",
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(privateRef, {
+      uid: user.uid,
+      centroId,
+      email,
+      emailVerified: user.emailVerified,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
 
     try {
-      return await runTransaction(db, async (transaction) => {
-        const centroIdSnapshot = await transaction.get(centroIdRef);
-        const usernameSnapshot = await transaction.get(usernameRef);
-        const profileSnapshot = await transaction.get(publicRef);
-
-        if (profileSnapshot.exists()) return profileSnapshot.data().centroId as string;
-        if (usernameSnapshot.exists()) throw new UsernameTakenError();
-        if (centroIdSnapshot.exists()) throw new CentroIdCollisionError();
-
-        transaction.set(centroIdRef, { uid: user.uid, createdAt: serverTimestamp() });
-        transaction.set(usernameRef, { uid: user.uid, createdAt: serverTimestamp() });
-        transaction.set(publicRef, {
-          uid: user.uid,
-          centroId,
-          username,
-          displayName: input.displayName.trim(),
-          bio: "",
-          photoUrl: "",
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        transaction.set(privateRef, {
-          uid: user.uid,
-          email,
-          emailVerified: user.emailVerified,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-
-        return centroId;
-      });
+      await batch.commit();
+      return centroId;
     } catch (error) {
-      if (error instanceof CentroIdCollisionError) continue;
+      if (error instanceof FirebaseError && error.code === "permission-denied") {
+        const nameConflict = await getDoc(usernameRef).catch(() => null);
+        if (nameConflict?.exists()) throw new UsernameTakenError();
+        continue;
+      }
       throw error;
     }
   }
