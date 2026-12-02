@@ -2,7 +2,6 @@
 
 import { onAuthStateChanged, type User } from "firebase/auth";
 import type { Timestamp } from "firebase/firestore";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { auth } from "@/lib/firebase/client";
 import {
@@ -35,7 +34,6 @@ function errorLabel(error: unknown) {
 }
 
 export default function ProfilePage() {
-  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [profile, setProfile] = useState<CentroProfile | null>(null);
