@@ -35,4 +35,4 @@ Open [http://localhost:3000](http://localhost:3000) and fill `.env.local` with t
 
 `firebase.json` targets the named Enterprise database `centro` in `europe-north1`. Its initial Security Rules deny all unmatched paths and validate profile fields and identity mappings. Review and harden the rules before opening registration broadly.
 
-The account page supports email/password registration, email verification, sign-in, and password reset. Verified users can publish text posts that persist in Firestore. Likes, comments, follows, messages, uploads, stories, and moderation are not yet persisted.
+The account page supports email/password registration, email verification, sign-in, and password reset. Verified users can publish text posts, like and unlike posts, and add up to 1000-character comments. Posts and reactions persist in Firestore; counters update atomically with the corresponding like or comment. Follows, messages, uploads, stories, and moderation are not yet persisted.
