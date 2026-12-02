@@ -40,6 +40,7 @@ function getErrorText(error: unknown) {
 export default function SettingsPage() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [profile, setProfile] = useState<CentroProfile | null>(null);
   const [appearance, setAppearance] = useState<AppearancePreference>("system");
   const [section, setSection] = useState<SettingsSection>("account");
@@ -51,12 +52,17 @@ export default function SettingsPage() {
   useEffect(() => {
     if (!auth) {
       setLoading(false);
+      setAuthReady(true);
       return;
     }
-    return onAuthStateChanged(auth, (nextUser) => setUser(nextUser));
+    return onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAuthReady(true);
+    });
   }, []);
 
   useEffect(() => {
+    if (!authReady) return;
     if (!user?.emailVerified) {
       setLoading(false);
       return;
@@ -73,7 +79,7 @@ export default function SettingsPage() {
       .catch((loadError) => { if (active) setError(getErrorText(loadError)); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [user]);
+  }, [authReady, user]);
 
   async function changeAppearance(next: AppearancePreference) {
     if (!user || busy) return;
