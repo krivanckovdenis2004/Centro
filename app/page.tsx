@@ -293,8 +293,8 @@ export default function HomePage() {
         <button className="create-button" onClick={() => document.getElementById("post-composer")?.focus()}><Icon name="plus" size={19} /> Создать публикацию</button>
         <nav className="main-nav" aria-label="Главная навигация">
           <div className="nav-caption">МЕНЮ</div>
-          {navigation.map((item) => item.label === "Мой профиль" ? (
-            <a key={item.label} className={`nav-item ${activeNav === item.label ? "active" : ""}`} href="/profile">
+          {navigation.map((item) => (item.label === "Мой профиль" || item.label === "Reels") ? (
+            <a key={item.label} className={`nav-item ${activeNav === item.label ? "active" : ""}`} href={item.label === "Reels" ? "/profile?tab=reels" : "/profile"}>
               <Icon name={item.icon} /><span>{item.label}</span>
             </a>
           ) : (
@@ -380,7 +380,7 @@ export default function HomePage() {
       </aside>
 
       <nav className="mobile-nav" aria-label="Мобильная навигация">
-        <button className="active" aria-label="Главная"><Icon name="home" /></button><button aria-label="Reels"><Icon name="play" /></button><button aria-label="Создать"><Icon name="plus" /></button><button aria-label="Сообщения"><Icon name="message" /></button><a className="mobile-nav-link" aria-label="Профиль" href="/profile"><Icon name="user" /></a>
+        <button className="active" aria-label="Главная"><Icon name="home" /></button><a className="mobile-nav-link" aria-label="Reels" href="/profile?tab=reels"><Icon name="play" /></a><button aria-label="Создать"><Icon name="plus" /></button><button aria-label="Сообщения"><Icon name="message" /></button><a className="mobile-nav-link" aria-label="Профиль" href="/profile"><Icon name="user" /></a>
       </nav>
     </main>
   );
