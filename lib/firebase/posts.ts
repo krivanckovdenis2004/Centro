@@ -21,8 +21,12 @@ export type PostAuthor = {
   photoUrl: string;
 };
 
-export type CentroPost = PostAuthor & {
+export type CentroPost = {
   id: string;
+  authorCentroId: string;
+  authorUsername: string;
+  authorDisplayName: string;
+  authorPhotoUrl: string;
   text: string;
   createdAt: Timestamp | null;
   likesCount: number;
@@ -56,7 +60,10 @@ export async function createPost(user: User, content: string): Promise<void> {
 
   const author = await getPostAuthor(user);
   await addDoc(collection(db, "posts"), {
-    ...author,
+    authorCentroId: author.centroId,
+    authorUsername: author.username,
+    authorDisplayName: author.displayName,
+    authorPhotoUrl: author.photoUrl,
     text,
     createdAt: serverTimestamp(),
     likesCount: 0,
