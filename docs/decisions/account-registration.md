@@ -27,8 +27,18 @@ The authentication model should support email and phone as separate verified log
 
 Phone verification requires an SMS provider. Email verification requires an email delivery provider. Provider selection and costs will be evaluated before implementation.
 
-## Open decisions
+## Sign-in decision
 
-- Whether passwordless sign-in (email links or one-time codes) will be supported in addition to passwords.
+**Status:** Accepted
+
+Users may choose either of these sign-in methods:
+
+1. Email or phone number + password.
+2. A one-time verification code sent to their verified email address or phone number, without entering a password.
+
+The passwordless option must use short-lived, single-use codes with rate limits, resend cooldowns, and abuse detection. It must not weaken account recovery or contact-change protections.
+
+## Remaining implementation decisions
+
 - Which SMS and email delivery providers to use.
 - Account recovery and multi-factor authentication policy.
