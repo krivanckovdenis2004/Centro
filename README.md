@@ -1,6 +1,6 @@
 # CENTRO
 
-**CENTRO** is a web social platform for profiles, posts, stories, communities, and messaging.
+**CENTRO** is a web app for account profiles and personal settings.
 
 ## Current stack
 
