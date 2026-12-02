@@ -2,7 +2,7 @@
 
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { type Timestamp } from "firebase/firestore";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { auth } from "@/lib/firebase/client";
 import { createComment, createPost, getPostAuthor, subscribeToComments, subscribeToPostLike, subscribeToPosts, togglePostLike, type CentroComment, type CentroPost, type PostAuthor } from "@/lib/firebase/posts";
 
@@ -133,7 +133,7 @@ function PostCard({ post, user, author }: { post: CentroPost; user: User; author
     }
   }
 
-  async function handleComment(event: React.FormEvent<HTMLFormElement>) {
+  async function handleComment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!commentText.trim() || commentBusy) return;
     setCommentBusy(true);
@@ -157,7 +157,7 @@ function PostCard({ post, user, author }: { post: CentroPost; user: User; author
       </div>
       <p className="post-text">{post.text}</p>
       <div className="post-actions">
-        <button className={liked ? "liked" : ""} aria-pressed={liked} onClick={handleLike} disabled={likeBusy} title={liked ? "Убрать отметку «Нравится»" : "Нравится"}>
+        <button className={liked ? "liked" : ""} aria-pressed={liked} onClick={handleLike} disabled={likeBusy || !author} title={liked ? "Убрать отметку «Нравится»" : "Нравится"}>
           <Icon name="heart" /> <span>{post.likesCount}</span>
         </button>
         <button aria-expanded={commentsOpen} onClick={() => setCommentsOpen((open) => !open)} title="Комментарии">
