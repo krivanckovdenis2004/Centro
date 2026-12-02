@@ -6,7 +6,7 @@ service cloud.firestore {
     // users_private/{uid}: uid, centroId, email, emailVerified, createdAt, updatedAt.
     // centroIds/{CTR-XXXXXXXX}: private mapping from public CENTRO ID to Firebase UID.
     // users_private/{uid}/preferences/app: owner-only appearance preference.
-    // reels/{reelId}: verified-user read-only until trusted video publishing is available.
+    // reels/{reelId}: owner-readable metadata; only trusted publishing may write these records.
     // usernames/{username}: public username-to-CENTRO-ID mapping; no Firebase UID.
 
     function isAuthenticated() {
@@ -285,6 +285,30 @@ service cloud.firestore {
         data.commentsCount is int && data.commentsCount == 0;
     }
 
+    function isValidReel(data) {
+      return hasRequiredFields(data, [
+          'authorCentroId', 'authorUsername', 'authorDisplayName', 'caption',
+          'videoUrl', 'thumbnailUrl', 'createdAt', 'viewsCount', 'likesCount', 'commentsCount'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'authorCentroId', 'authorUsername', 'authorDisplayName', 'caption',
+          'videoUrl', 'thumbnailUrl', 'createdAt', 'viewsCount', 'likesCount', 'commentsCount'
+        ]) &&
+        isValidCentroId(data.authorCentroId) &&
+        isValidUsername(data.authorUsername) &&
+        data.authorDisplayName is string && data.authorDisplayName.size() >= 1 &&
+        data.authorDisplayName.size() <= 50 &&
+        data.caption is string && data.caption.size() <= 1000 &&
+        data.videoUrl is string && data.videoUrl.size() <= 2048 &&
+        isValidUrl(data.videoUrl) &&
+        data.thumbnailUrl is string && data.thumbnailUrl.size() <= 2048 &&
+        (data.thumbnailUrl == '' || isValidUrl(data.thumbnailUrl)) &&
+        data.createdAt is timestamp &&
+        data.viewsCount is int && data.viewsCount >= 0 &&
+        data.likesCount is int && data.likesCount >= 0 &&
+        data.commentsCount is int && data.commentsCount >= 0;
+    }
+
     function isValidComment(data) {
       return hasRequiredFields(data, [
           'authorCentroId', 'authorUsername', 'authorDisplayName', 'text', 'createdAt'
@@ -417,8 +441,10 @@ service cloud.firestore {
     }
 
     match /reels/{reelId} {
-      // Reels are read-only to clients until video upload and trusted publishing are implemented.
-      allow get, list: if isVerified();
+      // Reels metadata and statistics are private to the verified owner.
+      allow get, list: if isVerified() &&
+        currentUserOwnsCentroId(resource.data.authorCentroId) &&
+        isValidReel(resource.data);
       allow create, update, delete: if false;
     }
 
