@@ -138,7 +138,7 @@ export default function SettingsPage() {
     <main className="workspace-page">
       <header className="workspace-header">
         <a className="brand" href="/"><span className="brand-mark">C</span><span>CENTRO</span></a>
-        <div className="workspace-header-actions"><a className="workspace-link" href="/profile">Мой профиль</a><a className="workspace-link" href="/">Лента</a></div>
+        <div className="workspace-header-actions"><a className="workspace-link" href="/profile">Мой профиль</a><a className="workspace-link" href="/">Главная</a></div>
       </header>
       <div className="workspace-content settings-content">
         <div className="workspace-title-row"><div><p className="eyebrow">ВАШЕ ПРОСТРАНСТВО</p><h1>Настройки</h1></div></div>
@@ -179,17 +179,17 @@ export default function SettingsPage() {
             </div>}
             {section === "privacy" && <div className="settings-group">
               <div className="settings-info-card"><strong>Ваш email скрыт</strong><p>Электронная почта хранится в закрытых данных аккаунта и не входит в публичный профиль.</p></div>
-              <div className="settings-info-card"><strong>Лента доступна подтверждённым аккаунтам</strong><p>Профили, публикации, реакции и комментарии доступны пользователям с подтверждённым email.</p></div>
+              <div className="settings-info-card"><strong>Доступ подтверждённым аккаунтам</strong><p>Настройки аккаунта доступны пользователям с подтверждённым email.</p></div>
               <div className="settings-placeholder">Настройки видимости профиля, блокировки и приватных сообщений добавим по мере появления этих функций.</div>
             </div>}
             {section === "notifications" && <div className="settings-placeholder">Уведомления ещё не подключены. Когда появятся ответы, подписки и сообщения, здесь можно будет выбрать, о чём CENTRO сообщает.</div>}
             {section === "devices" && <div className="settings-group">
               <div className="settings-row"><div><strong>Сменить пароль</strong><span>Мы отправим ссылку на {user.email}.</span></div><button className="quiet-button" onClick={resetPassword} disabled={busy}>{busy ? "Отправляем…" : "Отправить ссылку"}</button></div>
-              <div className="settings-info-card"><strong>Защита аккаунта</strong><p>Для публикаций и настроек требуется подтверждённый email.</p></div>
+              <div className="settings-info-card"><strong>Защита аккаунта</strong><p>Для изменения настроек требуется подтверждённый email.</p></div>
               <div className="settings-row"><div><strong>Выйти из аккаунта</strong><span>На этом устройстве.</span></div><button className="danger-button" onClick={leaveAccount} disabled={busy}>Выйти</button></div>
             </div>}
-            {section === "data" && <div className="settings-placeholder">Управление медиа и памятью появится вместе с загрузкой фото и видео. Сейчас CENTRO хранит текстовые публикации и настройки аккаунта.</div>}
-            {section === "help" && <div className="settings-placeholder">Раздел помощи добавим позже. Пока можно вернуться в ленту или продолжить настройку профиля.</div>}
+            {section === "data" && <div className="settings-placeholder">Управление данными аккаунта и экспорт появятся позже.</div>}
+            {section === "help" && <div className="settings-placeholder">Раздел помощи добавим позже. Пока можно вернуться на главную или продолжить настройку профиля.</div>}
           </section>
         </div>
       </div>
