@@ -210,6 +210,51 @@ service cloud.firestore {
         getAfter(/databases/$(database)/documents/users_public/$(resource.data.centroId)).data.username != username;
     }
 
+    function postAuthorMatchesProfile(data) {
+      let privatePath = /databases/$(database)/documents/users_private/$(request.auth.uid);
+      let publicPath = /databases/$(database)/documents/users_public/$(data.authorCentroId);
+      return isVerified() &&
+        exists(privatePath) &&
+        get(privatePath).data.uid == request.auth.uid &&
+        get(privatePath).data.centroId == data.authorCentroId &&
+        exists(publicPath) &&
+        get(publicPath).data.centroId == data.authorCentroId &&
+        get(publicPath).data.username == data.authorUsername &&
+        get(publicPath).data.displayName == data.authorDisplayName &&
+        get(publicPath).data.photoUrl == data.authorPhotoUrl;
+    }
+
+    function isValidPost(data) {
+      return hasRequiredFields(data, [
+          'authorCentroId', 'authorUsername', 'authorDisplayName', 'authorPhotoUrl',
+          'text', 'createdAt', 'likesCount', 'commentsCount'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'authorCentroId', 'authorUsername', 'authorDisplayName', 'authorPhotoUrl',
+          'text', 'createdAt', 'likesCount', 'commentsCount'
+        ]) &&
+        isValidCentroId(data.authorCentroId) &&
+        isValidUsername(data.authorUsername) &&
+        data.authorDisplayName is string && data.authorDisplayName.size() >= 1 &&
+        data.authorDisplayName.size() <= 50 &&
+        data.authorPhotoUrl is string && data.authorPhotoUrl.size() <= 2048 &&
+        (data.authorPhotoUrl == '' || isValidUrl(data.authorPhotoUrl)) &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.likesCount is int && data.likesCount == 0 &&
+        data.commentsCount is int && data.commentsCount == 0;
+    }
+
+    match /posts/{postId} {
+      allow get, list: if isVerified();
+
+      allow create: if isValidPost(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        postAuthorMatchesProfile(request.resource.data);
+
+      allow update, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
