@@ -224,17 +224,6 @@ service cloud.firestore {
         get(publicPath).data.photoUrl == data.authorPhotoUrl;
     }
 
-    function postAuthorMatchesProfile(data) {
-      let privatePath = /databases/$(database)/documents/users_private/$(request.auth.uid);
-      let publicPath = /databases/$(database)/documents/users_public/$(data.authorCentroId);
-      return isVerified() && exists(privatePath) &&
-        get(privatePath).data.centroId == data.authorCentroId &&
-        exists(publicPath) &&
-        get(publicPath).data.username == data.authorUsername &&
-        get(publicPath).data.displayName == data.authorDisplayName &&
-        get(publicPath).data.photoUrl == data.authorPhotoUrl;
-    }
-
     function commentAuthorMatchesProfile(data) {
       let privatePath = /databases/$(database)/documents/users_private/$(request.auth.uid);
       let publicPath = /databases/$(database)/documents/users_public/$(data.authorCentroId);
