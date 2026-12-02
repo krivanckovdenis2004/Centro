@@ -54,7 +54,7 @@ export default function AuthPage() {
         const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
         let id: string;
         try {
-          id = await createCentroProfile(user, { displayName, username });
+          id = await createCentroProfile(user, { displayName: displayName.trim(), username: username.trim().toLowerCase() });
         } catch (profileError) {
           await deleteUser(user).catch(() => undefined);
           throw profileError;
