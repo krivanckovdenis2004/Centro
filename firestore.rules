@@ -224,6 +224,28 @@ service cloud.firestore {
         get(publicPath).data.photoUrl == data.authorPhotoUrl;
     }
 
+    function postAuthorMatchesProfile(data) {
+      let privatePath = /databases/$(database)/documents/users_private/$(request.auth.uid);
+      let publicPath = /databases/$(database)/documents/users_public/$(data.authorCentroId);
+      return isVerified() && exists(privatePath) &&
+        get(privatePath).data.centroId == data.authorCentroId &&
+        exists(publicPath) &&
+        get(publicPath).data.username == data.authorUsername &&
+        get(publicPath).data.displayName == data.authorDisplayName &&
+        get(publicPath).data.photoUrl == data.authorPhotoUrl;
+    }
+
+    function commentAuthorMatchesProfile(data) {
+      let privatePath = /databases/$(database)/documents/users_private/$(request.auth.uid);
+      let publicPath = /databases/$(database)/documents/users_public/$(data.authorCentroId);
+      return isVerified() && exists(privatePath) &&
+        get(privatePath).data.centroId == data.authorCentroId &&
+        exists(publicPath) &&
+        get(publicPath).data.centroId == data.authorCentroId &&
+        get(publicPath).data.username == data.authorUsername &&
+        get(publicPath).data.displayName == data.authorDisplayName;
+    }
+
     function isValidPost(data) {
       return hasRequiredFields(data, [
           'authorCentroId', 'authorUsername', 'authorDisplayName', 'authorPhotoUrl',
@@ -245,6 +267,73 @@ service cloud.firestore {
         data.commentsCount is int && data.commentsCount == 0;
     }
 
+    function isValidComment(data) {
+      return hasRequiredFields(data, [
+          'authorCentroId', 'authorUsername', 'authorDisplayName', 'text', 'createdAt'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'authorCentroId', 'authorUsername', 'authorDisplayName', 'text', 'createdAt'
+        ]) &&
+        isValidCentroId(data.authorCentroId) &&
+        isValidUsername(data.authorUsername) &&
+        data.authorDisplayName is string && data.authorDisplayName.size() >= 1 &&
+        data.authorDisplayName.size() <= 50 &&
+        data.text is string && data.text.size() >= 1 && data.text.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        commentAuthorMatchesProfile(data);
+    }
+
+    function isValidLike(data, centroId) {
+      return hasRequiredFields(data, ['authorCentroId', 'createdAt']) &&
+        hasOnlyAllowedFields(data, ['authorCentroId', 'createdAt']) &&
+        data.authorCentroId is string && data.authorCentroId == centroId &&
+        data.createdAt is timestamp && data.createdAt == request.time &&
+        currentUserOwnsCentroId(centroId);
+    }
+
+    function currentUserOwnsCentroId(centroId) {
+      let privatePath = /databases/$(database)/documents/users_private/$(request.auth.uid);
+      return isVerified() && exists(privatePath) &&
+        get(privatePath).data.centroId == centroId;
+    }
+
+    function isValidLikesCountUpdate(postId) {
+      let privatePath = /databases/$(database)/documents/users_private/$(request.auth.uid);
+      let centroId = get(privatePath).data.centroId;
+      let likePath = /databases/$(database)/documents/posts/$(postId)/likes/$(centroId);
+      return isVerified() && exists(privatePath) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likesCount']) &&
+        request.resource.data.likesCount is int && resource.data.likesCount is int &&
+        (
+          (request.resource.data.likesCount == resource.data.likesCount + 1 &&
+            !exists(likePath) && existsAfter(likePath) &&
+            getAfter(likePath).data.authorCentroId == centroId &&
+            getAfter(likePath).data.createdAt == request.time) ||
+          (request.resource.data.likesCount == resource.data.likesCount - 1 &&
+            resource.data.likesCount > 0 && exists(likePath) &&
+            !existsAfter(likePath) && get(likePath).data.authorCentroId == centroId)
+        );
+    }
+
+    function isValidCommentsCountUpdate(postId) {
+      let privatePath = /databases/$(database)/documents/users_private/$(request.auth.uid);
+      let centroId = get(privatePath).data.centroId;
+      let commentId = request.resource.data.lastCommentId;
+      let commentPath = /databases/$(database)/documents/posts/$(postId)/comments/$(commentId);
+      return isVerified() && exists(privatePath) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['commentsCount', 'lastCommentId']) &&
+        request.resource.data.commentsCount is int &&
+        request.resource.data.commentsCount == resource.data.commentsCount + 1 &&
+        commentId is string && commentId.size() >= 1 && commentId.size() <= 128 &&
+        commentId.matches('^[A-Za-z0-9_-]+$') &&
+        (!('lastCommentId' in resource.data) || resource.data.lastCommentId != commentId) &&
+        !exists(commentPath) && existsAfter(commentPath) &&
+        getAfter(commentPath).data.authorCentroId == centroId &&
+        getAfter(commentPath).data.createdAt == request.time &&
+        commentAuthorMatchesProfile(getAfter(commentPath).data);
+    }
+
     match /posts/{postId} {
       allow get, list: if isVerified();
 
@@ -252,7 +341,34 @@ service cloud.firestore {
         request.resource.data.createdAt == request.time &&
         postAuthorMatchesProfile(request.resource.data);
 
-      allow update, delete: if false;
+      allow update: if isValidLikesCountUpdate(postId) ||
+        isValidCommentsCountUpdate(postId);
+      allow delete: if false;
+
+      match /likes/{likeCentroId} {
+        allow get, list: if isVerified() &&
+          exists(/databases/$(database)/documents/posts/$(postId));
+
+        allow create: if exists(/databases/$(database)/documents/posts/$(postId)) &&
+          isValidLike(request.resource.data, likeCentroId);
+
+        allow update: if false;
+
+        allow delete: if isVerified() &&
+          exists(/databases/$(database)/documents/posts/$(postId)) &&
+          currentUserOwnsCentroId(likeCentroId) &&
+          resource.data.authorCentroId == likeCentroId;
+      }
+
+      match /comments/{commentId} {
+        allow get, list: if isVerified() &&
+          exists(/databases/$(database)/documents/posts/$(postId));
+
+        allow create: if exists(/databases/$(database)/documents/posts/$(postId)) &&
+          isValidComment(request.resource.data);
+
+        allow update, delete: if false;
+      }
     }
 
     match /{document=**} {
