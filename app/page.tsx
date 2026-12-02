@@ -118,6 +118,7 @@ export default function HomePage() {
           ))}
         </nav>
         <div className="sidebar-bottom">
+          <a className="nav-item" href="/auth"><Icon name="user" /><span>Войти / создать аккаунт</span></a>
           <button className="nav-item" onClick={toggleTheme}><Icon name={theme === "light" ? "moon" : "sun"} /><span>{theme === "light" ? "Тёмная тема" : "Светлая тема"}</span></button>
           <button className="nav-item" onClick={() => setActiveNav("Настройки")}><Icon name="settings" /><span>Настройки</span></button>
           <div className="mini-profile"><div className="avatar avatar-dark">В</div><div className="profile-copy"><strong>Ваш профиль</strong><span>@your.username</span></div><Icon name="more" size={18} /></div>
@@ -127,7 +128,7 @@ export default function HomePage() {
       <section className="feed-column">
         <header className="mobile-header">
           <a className="brand" href="#"><span className="brand-mark">C</span><span>CENTRO</span></a>
-          <div className="mobile-actions"><button className="icon-button" aria-label="Поиск"><Icon name="search" /></button><button className="icon-button" onClick={toggleTheme} aria-label="Сменить тему"><Icon name={theme === "light" ? "moon" : "sun"} /></button></div>
+          <div className="mobile-actions"><a className="icon-button" href="/auth" aria-label="Войти"><Icon name="user" /></a><button className="icon-button" aria-label="Поиск"><Icon name="search" /></button><button className="icon-button" onClick={toggleTheme} aria-label="Сменить тему"><Icon name={theme === "light" ? "moon" : "sun"} /></button></div>
         </header>
         <div className="feed-heading">
           <div><p className="eyebrow">ВАШЕ ПРОСТРАНСТВО</p><h1>Главная</h1></div>
