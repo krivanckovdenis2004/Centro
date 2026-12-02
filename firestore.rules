@@ -140,6 +140,14 @@ service cloud.firestore {
         (!existsAfter(oldPath) && usernameMapMatchesProfile(centroId, newUsername));
     }
 
+    function isValidAppearancePreference(data) {
+      return hasRequiredFields(data, ['appearance', 'createdAt', 'updatedAt']) &&
+        hasOnlyAllowedFields(data, ['appearance', 'createdAt', 'updatedAt']) &&
+        data.appearance in ['system', 'light', 'dark'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     match /users_public/{centroId} {
       allow get, list: if isVerified();
 
@@ -180,6 +188,25 @@ service cloud.firestore {
           .hasOnly(['email', 'emailVerified', 'updatedAt']);
 
       allow delete: if false;
+
+      match /preferences/{preferenceId} {
+        allow get: if isOwner(userId) && preferenceId == 'app';
+        allow list: if false;
+
+        allow create: if isOwner(userId) && preferenceId == 'app' &&
+          isValidAppearancePreference(request.resource.data) &&
+          request.resource.data.createdAt == request.time &&
+          request.resource.data.updatedAt == request.time;
+
+        allow update: if isOwner(userId) && preferenceId == 'app' &&
+          isValidAppearancePreference(request.resource.data) &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.updatedAt == request.time &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['appearance', 'updatedAt']);
+
+        allow delete: if false;
+      }
     }
 
     match /centroIds/{centroId} {
@@ -385,6 +412,12 @@ service cloud.firestore {
 
         allow update, delete: if false;
       }
+    }
+
+    match /reels/{reelId} {
+      // Reels are read-only to clients until video upload and trusted publishing are implemented.
+      allow get, list: if isVerified();
+      allow create, update, delete: if false;
     }
 
     match /{document=**} {
