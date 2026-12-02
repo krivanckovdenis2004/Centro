@@ -169,6 +169,14 @@ service cloud.firestore {
           .hasOnly(['username', 'displayName', 'bio', 'photoUrl', 'updatedAt']);
 
       allow delete: if false;
+
+      match /reels/{reelId} {
+        // Private analytics live under the owner's public profile path.
+        allow get, list: if isVerified() &&
+          isCentroIdOwner(centroId) &&
+          isValidReel(resource.data);
+        allow create, update, delete: if false;
+      }
     }
 
     match /users_private/{userId} {
@@ -287,17 +295,13 @@ service cloud.firestore {
 
     function isValidReel(data) {
       return hasRequiredFields(data, [
-          'authorCentroId', 'authorUsername', 'authorDisplayName', 'caption',
-          'videoUrl', 'thumbnailUrl', 'createdAt', 'viewsCount', 'likesCount', 'commentsCount'
+          'caption', 'videoUrl', 'thumbnailUrl', 'createdAt',
+          'viewsCount', 'likesCount', 'commentsCount'
         ]) &&
         hasOnlyAllowedFields(data, [
-          'authorCentroId', 'authorUsername', 'authorDisplayName', 'caption',
-          'videoUrl', 'thumbnailUrl', 'createdAt', 'viewsCount', 'likesCount', 'commentsCount'
+          'caption', 'videoUrl', 'thumbnailUrl', 'createdAt',
+          'viewsCount', 'likesCount', 'commentsCount'
         ]) &&
-        isValidCentroId(data.authorCentroId) &&
-        isValidUsername(data.authorUsername) &&
-        data.authorDisplayName is string && data.authorDisplayName.size() >= 1 &&
-        data.authorDisplayName.size() <= 50 &&
         data.caption is string && data.caption.size() <= 1000 &&
         data.videoUrl is string && data.videoUrl.size() <= 2048 &&
         isValidUrl(data.videoUrl) &&
@@ -438,14 +442,6 @@ service cloud.firestore {
 
         allow update, delete: if false;
       }
-    }
-
-    match /reels/{reelId} {
-      // Reels metadata and statistics are private to the verified owner.
-      allow get, list: if isVerified() &&
-        currentUserOwnsCentroId(resource.data.authorCentroId) &&
-        isValidReel(resource.data);
-      allow create, update, delete: if false;
     }
 
     match /{document=**} {
