@@ -2,11 +2,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Assumed data model:
-    // users_public/{uid}: uid, centroId, username, displayName, bio, photoUrl, createdAt, updatedAt.
-    // users_private/{uid}: uid, email, emailVerified, createdAt, updatedAt.
-    // centroIds/{CTR-XXXXXXXX}: uid, createdAt.
-    // usernames/{username}: uid, createdAt.
-    // Public documents contain no email, phone, or other contact details.
+    // users_public/{centroId}: public profile fields only; no Firebase UID or contact details.
+    // users_private/{uid}: uid, centroId, email, emailVerified, createdAt, updatedAt.
+    // centroIds/{CTR-XXXXXXXX}: private mapping from public CENTRO ID to Firebase UID.
+    // usernames/{username}: public username-to-CENTRO-ID mapping; no Firebase UID.
 
     function isAuthenticated() {
       return request.auth != null;
@@ -25,13 +24,11 @@ service cloud.firestore {
     }
 
     function uidUnchanged() {
-      return !('uid' in request.resource.data) ||
-        request.resource.data.uid == request.auth.uid;
+      return !('uid' in request.resource.data) || request.resource.data.uid == request.auth.uid;
     }
 
     function uidNotModified() {
-      return !('uid' in request.resource.data) ||
-        request.resource.data.uid == resource.data.uid;
+      return !('uid' in request.resource.data) || request.resource.data.uid == resource.data.uid;
     }
 
     function hasRequiredFields(data, fields) {
@@ -47,8 +44,8 @@ service cloud.firestore {
     }
 
     function isValidUsername(value) {
-      return value is string && value.size() >= 3 &&
-        value.size() <= 24 && value.matches('^[a-z0-9_]+$');
+      return value is string && value.size() >= 3 && value.size() <= 24 &&
+        value.matches('^[a-z0-9_]+$');
     }
 
     function isValidEmail(value) {
@@ -61,20 +58,17 @@ service cloud.firestore {
         (value.matches('^https://.*') || value.matches('^http://.*'));
     }
 
-    function isValidPublicProfile(uid, data) {
+    function isValidPublicProfile(centroId, data) {
       return hasRequiredFields(data, [
-          'uid', 'centroId', 'username', 'displayName',
-          'bio', 'photoUrl', 'createdAt', 'updatedAt'
+          'centroId', 'username', 'displayName', 'bio', 'photoUrl', 'createdAt', 'updatedAt'
         ]) &&
         hasOnlyAllowedFields(data, [
-          'uid', 'centroId', 'username', 'displayName',
-          'bio', 'photoUrl', 'createdAt', 'updatedAt'
+          'centroId', 'username', 'displayName', 'bio', 'photoUrl', 'createdAt', 'updatedAt'
         ]) &&
-        data.uid is string && data.uid == uid &&
+        data.centroId is string && data.centroId == centroId &&
         isValidCentroId(data.centroId) &&
         isValidUsername(data.username) &&
-        data.displayName is string && data.displayName.size() >= 1 &&
-        data.displayName.size() <= 50 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50 &&
         data.bio is string && data.bio.size() <= 160 &&
         data.photoUrl is string && data.photoUrl.size() <= 2048 &&
         (data.photoUrl == '' || isValidUrl(data.photoUrl)) &&
@@ -83,64 +77,86 @@ service cloud.firestore {
 
     function isValidPrivateProfile(uid, data) {
       return hasRequiredFields(data, [
-          'uid', 'email', 'emailVerified', 'createdAt', 'updatedAt'
+          'uid', 'centroId', 'email', 'emailVerified', 'createdAt', 'updatedAt'
         ]) &&
         hasOnlyAllowedFields(data, [
-          'uid', 'email', 'emailVerified', 'createdAt', 'updatedAt'
+          'uid', 'centroId', 'email', 'emailVerified', 'createdAt', 'updatedAt'
         ]) &&
         data.uid is string && data.uid == uid &&
-        isValidEmail(data.email) &&
-        data.email == request.auth.token.email &&
+        isValidCentroId(data.centroId) &&
+        isValidEmail(data.email) && data.email == request.auth.token.email &&
         data.emailVerified is bool &&
         data.emailVerified == request.auth.token.email_verified &&
         data.createdAt is timestamp && data.updatedAt is timestamp;
     }
 
-    function isValidIdentityMap(data) {
+    function isValidCentroIdMap(data) {
       return hasRequiredFields(data, ['uid', 'createdAt']) &&
         hasOnlyAllowedFields(data, ['uid', 'createdAt']) &&
         data.uid is string && data.uid == request.auth.uid &&
         data.createdAt is timestamp;
     }
 
-    function centroIdMapMatchesProfile(uid, centroId) {
+    function isValidUsernameMap(data) {
+      return hasRequiredFields(data, ['centroId', 'createdAt']) &&
+        hasOnlyAllowedFields(data, ['centroId', 'createdAt']) &&
+        isValidCentroId(data.centroId) &&
+        data.createdAt is timestamp;
+    }
+
+    function centroIdMapMatchesOwner(centroId) {
       let mapPath = /databases/$(database)/documents/centroIds/$(centroId);
-      return existsAfter(mapPath) && getAfter(mapPath).data.uid == uid;
+      return existsAfter(mapPath) && getAfter(mapPath).data.uid == request.auth.uid;
     }
 
-    function usernameMapMatchesProfile(uid, username) {
+    function isCentroIdOwner(centroId) {
+      let mapPath = /databases/$(database)/documents/centroIds/$(centroId);
+      return isAuthenticated() && exists(mapPath) && get(mapPath).data.uid == request.auth.uid;
+    }
+
+    function usernameMapMatchesProfile(centroId, username) {
       let mapPath = /databases/$(database)/documents/usernames/$(username);
-      return existsAfter(mapPath) && getAfter(mapPath).data.uid == uid;
+      return existsAfter(mapPath) && getAfter(mapPath).data.centroId == centroId;
     }
 
-    function publicProfileMatchesCentroId(uid, centroId) {
-      let profilePath = /databases/$(database)/documents/users_public/$(uid);
+    function publicProfileMatchesCentroId(centroId) {
+      let profilePath = /databases/$(database)/documents/users_public/$(centroId);
       return existsAfter(profilePath) && getAfter(profilePath).data.centroId == centroId;
     }
 
-    function publicProfileMatchesUsername(uid, username) {
-      let profilePath = /databases/$(database)/documents/users_public/$(uid);
+    function publicProfileMatchesUsername(centroId, username) {
+      let profilePath = /databases/$(database)/documents/users_public/$(centroId);
       return existsAfter(profilePath) && getAfter(profilePath).data.username == username;
     }
 
-    match /users_public/{userId} {
+    function privateProfileMatchesCentroId(uid, centroId) {
+      let profilePath = /databases/$(database)/documents/users_private/$(uid);
+      return existsAfter(profilePath) && getAfter(profilePath).data.centroId == centroId;
+    }
+
+    function usernameChangeIsValid(centroId, oldUsername, newUsername) {
+      let oldPath = /databases/$(database)/documents/usernames/$(oldUsername);
+      return oldUsername == newUsername ||
+        (!existsAfter(oldPath) && usernameMapMatchesProfile(centroId, newUsername));
+    }
+
+    match /users_public/{centroId} {
       allow get, list: if isVerified();
 
-      allow create: if isOwner(userId) && uidUnchanged() &&
-        isValidPublicProfile(userId, request.resource.data) &&
+      allow create: if isAuthenticated() &&
+        isValidPublicProfile(centroId, request.resource.data) &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&
-        centroIdMapMatchesProfile(userId, request.resource.data.centroId) &&
-        usernameMapMatchesProfile(userId, request.resource.data.username);
+        centroIdMapMatchesOwner(centroId) &&
+        usernameMapMatchesProfile(centroId, request.resource.data.username);
 
-      allow update: if isOwner(userId) && isDocOwner() && uidNotModified() &&
-        isValidPublicProfile(userId, request.resource.data) &&
-        request.resource.data.centroId == resource.data.centroId &&
-        request.resource.data.username == resource.data.username &&
+      allow update: if isCentroIdOwner(centroId) &&
+        isValidPublicProfile(centroId, request.resource.data) &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.updatedAt == request.time &&
+        usernameChangeIsValid(centroId, resource.data.username, request.resource.data.username) &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['displayName', 'bio', 'photoUrl', 'updatedAt']);
+          .hasOnly(['username', 'displayName', 'bio', 'photoUrl', 'updatedAt']);
 
       allow delete: if false;
     }
@@ -152,10 +168,12 @@ service cloud.firestore {
       allow create: if isOwner(userId) && uidUnchanged() &&
         isValidPrivateProfile(userId, request.resource.data) &&
         request.resource.data.createdAt == request.time &&
-        request.resource.data.updatedAt == request.time;
+        request.resource.data.updatedAt == request.time &&
+        publicProfileMatchesCentroId(request.resource.data.centroId);
 
       allow update: if isOwner(userId) && isDocOwner() && uidNotModified() &&
         isValidPrivateProfile(userId, request.resource.data) &&
+        request.resource.data.centroId == resource.data.centroId &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.updatedAt == request.time &&
         request.resource.data.diff(resource.data).affectedKeys()
@@ -165,14 +183,13 @@ service cloud.firestore {
     }
 
     match /centroIds/{centroId} {
-      allow get: if isAuthenticated();
-      allow list: if false;
+      allow get, list: if false;
 
-      allow create: if isOwner(request.resource.data.uid) &&
-        isValidCentroId(centroId) &&
-        isValidIdentityMap(request.resource.data) &&
+      allow create: if isAuthenticated() && isValidCentroId(centroId) &&
+        isValidCentroIdMap(request.resource.data) &&
         request.resource.data.createdAt == request.time &&
-        publicProfileMatchesCentroId(request.resource.data.uid, centroId);
+        publicProfileMatchesCentroId(centroId) &&
+        privateProfileMatchesCentroId(request.auth.uid, centroId);
 
       allow update, delete: if false;
     }
@@ -181,13 +198,16 @@ service cloud.firestore {
       allow get: if isAuthenticated();
       allow list: if false;
 
-      allow create: if isOwner(request.resource.data.uid) &&
-        isValidUsername(username) &&
-        isValidIdentityMap(request.resource.data) &&
+      allow create: if isAuthenticated() && isValidUsername(username) &&
+        isValidUsernameMap(request.resource.data) &&
         request.resource.data.createdAt == request.time &&
-        publicProfileMatchesUsername(request.resource.data.uid, username);
+        centroIdMapMatchesOwner(request.resource.data.centroId) &&
+        publicProfileMatchesUsername(request.resource.data.centroId, username);
 
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isCentroIdOwner(resource.data.centroId) &&
+        existsAfter(/databases/$(database)/documents/users_public/$(resource.data.centroId)) &&
+        getAfter(/databases/$(database)/documents/users_public/$(resource.data.centroId)).data.username != username;
     }
 
     match /{document=**} {
