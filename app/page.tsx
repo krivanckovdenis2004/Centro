@@ -354,9 +354,9 @@ export default function HomePage() {
             : feedError ? <div className="feed-error" role="alert">{feedError}</div>
             : !isVerified ? <div className="feed-state">Войдите и подтвердите email, чтобы читать ленту.</div>
             : posts.length === 0 ? <div className="feed-state">Пока нет публикаций. Расскажите о себе первым.</div>
-: posts.map((post) => currentUser && <PostCard key={post.id} post={post} user={currentUser} author={postAuthor} />)
+: posts.map((post) => currentUser && <PostCard key={post.id} post={post} user={currentUser} author={postAuthor} />)}
         </div>
-        <div className="demo-note">Текстовые публикации сохраняются в Firestore. Лайки и комментарии сохраняются в Firestore. Загрузка медиа появится позже.</div>
+        <div className="demo-note">Публикации, лайки и комментарии сохраняются в Firestore. Загрузка медиа появится позже.</div>
       </section>
 
       <aside className="right-sidebar">
