@@ -56,6 +56,11 @@ service cloud.firestore {
         value.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
     }
 
+    function isValidUrl(value) {
+      return value is string &&
+        (value.matches('^https://.*') || value.matches('^http://.*'));
+    }
+
     function isValidPublicProfile(uid, data) {
       return hasRequiredFields(data, [
           'uid', 'centroId', 'username', 'displayName',
@@ -72,6 +77,7 @@ service cloud.firestore {
         data.displayName.size() <= 50 &&
         data.bio is string && data.bio.size() <= 160 &&
         data.photoUrl is string && data.photoUrl.size() <= 2048 &&
+        (data.photoUrl == '' || isValidUrl(data.photoUrl)) &&
         data.createdAt is timestamp && data.updatedAt is timestamp;
     }
 
