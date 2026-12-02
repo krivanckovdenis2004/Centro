@@ -4,7 +4,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { type Timestamp } from "firebase/firestore";
 import { useEffect, useState, type ReactNode } from "react";
 import { auth } from "@/lib/firebase/client";
-import { createPost, getPostAuthor, subscribeToPosts, type CentroPost, type PostAuthor } from "@/lib/firebase/posts";
+import { createComment, createPost, getPostAuthor, subscribeToComments, subscribeToPostLike, subscribeToPosts, togglePostLike, type CentroComment, type CentroPost, type PostAuthor } from "@/lib/firebase/posts";
 
 type IconName =
   | "home" | "play" | "message" | "bell" | "bookmark" | "users"
@@ -84,6 +84,114 @@ function postErrorText(error: unknown) {
   if (code === "permission-denied") return "Войдите и подтвердите email, чтобы публиковать записи.";
   if (code === "unavailable") return "Firebase временно недоступен. Попробуйте ещё раз.";
   return error instanceof Error ? error.message : "Не удалось выполнить действие. Попробуйте ещё раз.";
+}
+
+function PostCard({ post, user, author }: { post: CentroPost; user: User; author: PostAuthor | null }) {
+  const [liked, setLiked] = useState(false);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [comments, setComments] = useState<CentroComment[]>([]);
+  const [commentText, setCommentText] = useState("");
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [likeBusy, setLikeBusy] = useState(false);
+  const [commentBusy, setCommentBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
+
+  useEffect(() => {
+    if (!user.emailVerified || !author) {
+      setLiked(false);
+      return;
+    }
+    return subscribeToPostLike(post.id, author.centroId, setLiked, (error) => setActionError(postErrorText(error)));
+  }, [author, post.id, user]);
+
+  useEffect(() => {
+    if (!commentsOpen) return;
+    setCommentsLoading(true);
+    return subscribeToComments(
+      post.id,
+      (nextComments) => {
+        setComments(nextComments);
+        setCommentsLoading(false);
+      },
+      (error) => {
+        setActionError(postErrorText(error));
+        setCommentsLoading(false);
+      },
+    );
+  }, [commentsOpen, post.id]);
+
+  async function handleLike() {
+    if (!author || likeBusy) return;
+    setLikeBusy(true);
+    setActionError("");
+    try {
+      await togglePostLike(user, author, post.id, liked);
+    } catch (error) {
+      setActionError(postErrorText(error));
+    } finally {
+      setLikeBusy(false);
+    }
+  }
+
+  async function handleComment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!commentText.trim() || commentBusy) return;
+    setCommentBusy(true);
+    setActionError("");
+    try {
+      await createComment(user, post.id, commentText);
+      setCommentText("");
+    } catch (error) {
+      setActionError(postErrorText(error));
+    } finally {
+      setCommentBusy(false);
+    }
+  }
+
+  return (
+    <article className="post card">
+      <div className="post-header">
+        <div className="avatar avatar-soft">{initials(post.authorDisplayName)}</div>
+        <div className="post-author"><strong>{post.authorDisplayName}</strong><span>@{post.authorUsername} · {formatPostTime(post.createdAt)}</span></div>
+        <button className="icon-button more-button" aria-label="Дополнительно"><Icon name="more" /></button>
+      </div>
+      <p className="post-text">{post.text}</p>
+      <div className="post-actions">
+        <button className={liked ? "liked" : ""} aria-pressed={liked} onClick={handleLike} disabled={likeBusy} title={liked ? "Убрать отметку «Нравится»" : "Нравится"}>
+          <Icon name="heart" /> <span>{post.likesCount}</span>
+        </button>
+        <button aria-expanded={commentsOpen} onClick={() => setCommentsOpen((open) => !open)} title="Комментарии">
+          <Icon name="comment" /> <span>{post.commentsCount}</span>
+        </button>
+        <button disabled title="Поделиться можно будет позже"><Icon name="share" /> <span>Поделиться</span></button>
+        <button className="save-action" aria-label="Сохранить" disabled title="Закладки будут добавлены позже"><Icon name="bookmark" /></button>
+      </div>
+      {actionError && <p className="feed-error post-action-error" role="alert">{actionError}</p>}
+      {commentsOpen && (
+        <section className="comments-panel" aria-label="Комментарии к публикации">
+          {commentsLoading ? <p className="comments-empty">Загружаем комментарии…</p>
+            : comments.length === 0 ? <p className="comments-empty">Пока нет комментариев.</p>
+            : <div className="comments-list">
+              {comments.map((comment) => (
+                <div className="comment-item" key={comment.id}>
+                  <div className="avatar avatar-soft comment-avatar">{initials(comment.authorDisplayName)}</div>
+                  <div className="comment-content">
+                    <p><strong>{comment.authorDisplayName}</strong> <span>@{comment.authorUsername} · {formatPostTime(comment.createdAt)}</span></p>
+                    <div>{comment.text}</div>
+                  </div>
+                </div>
+              ))}
+            </div>}
+          <form className="comment-form" onSubmit={handleComment}>
+            <textarea value={commentText} onChange={(event) => setCommentText(event.target.value)} maxLength={1000} rows={2} placeholder="Написать комментарий…" aria-label="Текст комментария" />
+            <button className="publish-button" type="submit" disabled={!commentText.trim() || commentBusy}>
+              <Icon name="send" size={15} /> {commentBusy ? "Отправляем…" : "Ответить"}
+            </button>
+          </form>
+        </section>
+      )}
+    </article>
+  );
 }
 
 export default function HomePage() {
@@ -246,22 +354,9 @@ export default function HomePage() {
             : feedError ? <div className="feed-error" role="alert">{feedError}</div>
             : !isVerified ? <div className="feed-state">Войдите и подтвердите email, чтобы читать ленту.</div>
             : posts.length === 0 ? <div className="feed-state">Пока нет публикаций. Расскажите о себе первым.</div>
-            : posts.map((post) => <article className="post card" key={post.id}>
-              <div className="post-header">
-                <div className="avatar avatar-soft">{initials(post.authorDisplayName)}</div>
-                <div className="post-author"><strong>{post.authorDisplayName}</strong><span>@{post.authorUsername} · {formatPostTime(post.createdAt)}</span></div>
-                <button className="icon-button more-button" aria-label="Дополнительно"><Icon name="more" /></button>
-              </div>
-              <p className="post-text">{post.text}</p>
-              <div className="post-actions">
-                <button disabled title="Лайки будут добавлены позже"><Icon name="heart" /> <span>{post.likesCount}</span></button>
-                <button disabled title="Комментарии будут добавлены позже"><Icon name="comment" /> <span>{post.commentsCount}</span></button>
-                <button disabled title="Поделиться можно будет позже"><Icon name="share" /> <span>Поделиться</span></button>
-                <button className="save-action" aria-label="Сохранить" disabled title="Закладки будут добавлены позже"><Icon name="bookmark" /></button>
-              </div>
-            </article>)}
+: posts.map((post) => currentUser && <PostCard key={post.id} post={post} user={currentUser} author={postAuthor} />)
         </div>
-        <div className="demo-note">Текстовые публикации сохраняются в Firestore. Лайки, комментарии и медиа пока не подключены.</div>
+        <div className="demo-note">Текстовые публикации сохраняются в Firestore. Лайки и комментарии сохраняются в Firestore. Загрузка медиа появится позже.</div>
       </section>
 
       <aside className="right-sidebar">
