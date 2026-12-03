@@ -66,13 +66,14 @@ export default function AuthPage() {
       await deleteUser(user).catch(() => undefined);
       throw profileError;
     }
-    await signOut(auth);
+    let sent = true;
     try {
       await sendEmailVerification(user);
-      setNotice("Проверьте почту и подтвердите адрес. После этого введите email и пароль здесь, чтобы открыть профиль.");
-    } catch {
-      setNotice("Аккаунт создан. Не удалось отправить письмо сейчас; попробуйте войти позже, чтобы отправить подтверждение повторно.");
-    }
+    } catch { sent = false; }
+    await signOut(auth);
+    setNotice(sent
+      ? "Проверьте почту и подтвердите адрес. После этого введите email и пароль здесь, чтобы открыть профиль."
+      : "Аккаунт создан. Не удалось отправить письмо сейчас; попробуйте войти позже, чтобы отправить подтверждение повторно.");
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
