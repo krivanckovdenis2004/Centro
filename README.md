@@ -35,4 +35,4 @@ Open [http://localhost:3000](http://localhost:3000) and fill `.env.local` with t
 
 `firebase.json` targets the named Enterprise database `centro` in `europe-north1`. Its initial Security Rules deny all unmatched paths and validate profile fields and identity mappings. Review and harden the rules before opening registration broadly.
 
-The account page supports email/password registration, email verification, sign-in, and password reset. Verified users can edit their profile and manage account settings, including a saved appearance preference. The social feed, posts, and Reels are not part of the current application.
+The account page supports email/password registration, email verification, sign-in, and password reset. Verified users can edit their profile, view their own existing posts, and manage account settings including saved privacy and appearance preferences. The general social feed and Reels are not part of the current application. Chat and call history destinations are present; messaging and calling services are not connected yet.
