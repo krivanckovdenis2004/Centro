@@ -19,6 +19,7 @@ export type CentroProfile = {
   displayName: string;
   bio: string;
   photoUrl: string;
+  birthday: string;
   createdAt: Timestamp | null;
 };
 
@@ -58,7 +59,7 @@ export async function createCentroProfile(
       createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     });
     batch.set(privateRef, {
-      uid: user.uid, centroId, email, emailVerified: user.emailVerified,
+      uid: user.uid, centroId, email, emailVerified: user.emailVerified, birthday: "",
       createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     });
 
@@ -89,7 +90,8 @@ export async function getCentroProfile(user: User): Promise<CentroProfile> {
   if (!db) throw new Error("Firebase не настроен.");
   if (!user.emailVerified) throw new Error("Сначала подтвердите email.");
   const privateSnapshot = await getDoc(doc(db, "users_private", user.uid));
-  const centroId = privateSnapshot.data()?.centroId as string | undefined;
+  const privateData = privateSnapshot.data();
+  const centroId = privateData?.centroId as string | undefined;
   if (!privateSnapshot.exists() || !centroId) throw new Error("Профиль CENTRO не найден.");
   const publicSnapshot = await getDoc(doc(db, "users_public", centroId));
   const data = publicSnapshot.data();
@@ -97,13 +99,14 @@ export async function getCentroProfile(user: User): Promise<CentroProfile> {
   return {
     centroId, username: data.username as string, displayName: data.displayName as string,
     bio: data.bio as string, photoUrl: data.photoUrl as string,
+    birthday: (privateData?.birthday as string | undefined) ?? "",
     createdAt: (data.createdAt as Timestamp | undefined) ?? null,
   };
 }
 
 export async function updateCentroProfile(
   user: User,
-  input: { username: string; displayName: string; bio: string; photoUrl: string },
+  input: { username: string; displayName: string; bio: string; photoUrl: string; birthday: string },
 ): Promise<void> {
   if (!db) throw new Error("Firebase не настроен.");
   if (!user.emailVerified) throw new Error("Сначала подтвердите email.");
@@ -111,9 +114,11 @@ export async function updateCentroProfile(
   const displayName = input.displayName.trim();
   const bio = input.bio.trim();
   const photoUrl = input.photoUrl.trim();
+  const birthday = input.birthday.trim();
   if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new Error("Ник: 3–24 символа, латинские буквы, цифры и _.");
   if (displayName.length < 1 || displayName.length > 50) throw new Error("Имя должно быть длиной от 1 до 50 символов.");
-  if (bio.length > 160) throw new Error("Описание может содержать не более 160 символов.");
+  if (bio.length > 200) throw new Error("Описание может содержать не более 200 символов.");
+  if (birthday && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(birthday) || Number.isNaN(Date.parse(birthday)) || birthday > new Date().toISOString().slice(0, 10))) throw new Error("Укажите корректную дату рождения.");
   if (photoUrl.length > 2048 || (photoUrl && !/^https?:\/\//i.test(photoUrl))) {
     throw new Error("Ссылка на фото должна начинаться с https:// или http://.");
   }
@@ -138,6 +143,7 @@ export async function updateCentroProfile(
     transaction.update(profileRef, {
       username, displayName, bio, photoUrl, updatedAt: serverTimestamp(),
     });
+    transaction.update(privateRef, { birthday, updatedAt: serverTimestamp() });
     if (usernameChanged) {
       transaction.delete(oldUsernameRef);
       transaction.set(newUsernameRef, { centroId, createdAt: serverTimestamp() });
@@ -167,3 +173,77 @@ export async function saveAppearancePreference(user: User, appearance: Appearanc
   });
 }
 
+
+export type PrivacyPreferences = {
+  onlineVisibility: "everyone" | "nobody";
+  lastSeenVisibility: "everyone" | "nobody";
+  profilePhotoVisibility: "everyone" | "nobody";
+  autoDeleteMessagesDays: 0 | 1 | 7 | 30;
+  blockedUsernames: string[];
+};
+
+export const defaultPrivacyPreferences: PrivacyPreferences = {
+  onlineVisibility: "nobody",
+  lastSeenVisibility: "nobody",
+  profilePhotoVisibility: "everyone",
+  autoDeleteMessagesDays: 0,
+  blockedUsernames: [],
+};
+
+export async function getPrivacyPreferences(user: User): Promise<PrivacyPreferences> {
+  if (!db) return defaultPrivacyPreferences;
+  const snapshot = await getDoc(doc(db, "users_private", user.uid, "preferences", "privacy"));
+  const value = snapshot.data();
+  if (!value) return defaultPrivacyPreferences;
+  return {
+    onlineVisibility: value.onlineVisibility === "everyone" ? "everyone" : "nobody",
+    lastSeenVisibility: value.lastSeenVisibility === "everyone" ? "everyone" : "nobody",
+    profilePhotoVisibility: value.profilePhotoVisibility === "nobody" ? "nobody" : "everyone",
+    autoDeleteMessagesDays: [1, 7, 30].includes(value.autoDeleteMessagesDays) ? value.autoDeleteMessagesDays : 0,
+    blockedUsernames: Array.isArray(value.blockedUsernames) ? value.blockedUsernames.filter((name): name is string => typeof name === "string") : [],
+  };
+}
+
+export async function savePrivacyPreferences(user: User, preferences: PrivacyPreferences): Promise<void> {
+  if (!db) throw new Error("Firebase не настроен.");
+  if (!user.emailVerified) throw new Error("Сначала подтвердите email.");
+  const ref = doc(db, "users_private", user.uid, "preferences", "privacy");
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref);
+    transaction.set(ref, {
+      ...preferences,
+      createdAt: snapshot.data()?.createdAt ?? serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  });
+}
+
+export async function blockUsername(user: User, rawUsername: string): Promise<string[]> {
+  if (!db) throw new Error("Firebase не настроен.");
+  const username = rawUsername.trim().replace(/^@/, "").toLowerCase();
+  if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new Error("Введите никнейм длиной от 3 до 24 символов.");
+  const privateRef = doc(db, "users_private", user.uid);
+  const usernameRef = doc(db, "usernames", username);
+  const prefsRef = doc(db, "users_private", user.uid, "preferences", "privacy");
+  return runTransaction(db, async (transaction) => {
+    const [privateSnapshot, usernameSnapshot, prefsSnapshot] = await Promise.all([
+      transaction.get(privateRef), transaction.get(usernameRef), transaction.get(prefsRef),
+    ]);
+    if (!usernameSnapshot.exists()) throw new Error("Пользователь с таким никнеймом не найден.");
+    if (usernameSnapshot.data().centroId === privateSnapshot.data()?.centroId) throw new Error("Нельзя добавить себя в чёрный список.");
+    const current = Array.isArray(prefsSnapshot.data()?.blockedUsernames) ? prefsSnapshot.data()!.blockedUsernames as string[] : [];
+    const blockedUsernames = Array.from(new Set([...current, username])).slice(0, 100);
+    const defaults = prefsSnapshot.data() ?? {
+      ...defaultPrivacyPreferences, createdAt: serverTimestamp(),
+    };
+    transaction.set(prefsRef, { ...defaults, blockedUsernames, updatedAt: serverTimestamp() });
+    return blockedUsernames;
+  });
+}
+
+export async function unblockUsername(user: User, username: string): Promise<string[]> {
+  const preferences = await getPrivacyPreferences(user);
+  const blockedUsernames = preferences.blockedUsernames.filter((name) => name !== username);
+  await savePrivacyPreferences(user, { ...preferences, blockedUsernames });
+  return blockedUsernames;
+}
