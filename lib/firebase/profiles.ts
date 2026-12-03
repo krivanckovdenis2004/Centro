@@ -118,7 +118,12 @@ export async function updateCentroProfile(
   if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new Error("Ник: 3–24 символа, латинские буквы, цифры и _.");
   if (displayName.length < 1 || displayName.length > 50) throw new Error("Имя должно быть длиной от 1 до 50 символов.");
   if (bio.length > 200) throw new Error("Описание может содержать не более 200 символов.");
-  if (birthday && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(birthday) || Number.isNaN(Date.parse(birthday)) || birthday > new Date().toISOString().slice(0, 10))) throw new Error("Укажите корректную дату рождения.");
+  if (birthday) {
+    const parsedBirthday = new Date(`${birthday}T00:00:00.000Z`);
+    if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(birthday) || Number.isNaN(parsedBirthday.getTime()) || parsedBirthday.toISOString().slice(0, 10) !== birthday || birthday > new Date().toISOString().slice(0, 10)) {
+      throw new Error("Укажите корректную дату рождения.");
+    }
+  }
   if (photoUrl.length > 2048 || (photoUrl && !/^https?:\/\//i.test(photoUrl))) {
     throw new Error("Ссылка на фото должна начинаться с https:// или http://.");
   }
