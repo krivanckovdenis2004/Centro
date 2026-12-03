@@ -19,6 +19,7 @@ export type CentroProfile = {
   displayName: string;
   bio: string;
   photoUrl: string;
+  photoData: string;
   birthday: string;
   createdAt: Timestamp | null;
 };
@@ -96,9 +97,11 @@ export async function getCentroProfile(user: User): Promise<CentroProfile> {
   const publicSnapshot = await getDoc(doc(db, "users_public", centroId));
   const data = publicSnapshot.data();
   if (!publicSnapshot.exists() || !data) throw new Error("Публичный профиль не найден.");
+  const avatarSnapshot = await getDoc(doc(db, "profile_avatars", centroId));
   return {
     centroId, username: data.username as string, displayName: data.displayName as string,
     bio: data.bio as string, photoUrl: data.photoUrl as string,
+    photoData: (avatarSnapshot.data()?.data as string | undefined) ?? "",
     birthday: (privateData?.birthday as string | undefined) ?? "",
     createdAt: (data.createdAt as Timestamp | undefined) ?? null,
   };
@@ -106,7 +109,7 @@ export async function getCentroProfile(user: User): Promise<CentroProfile> {
 
 export async function updateCentroProfile(
   user: User,
-  input: { username: string; displayName: string; bio: string; photoUrl: string; birthday: string },
+  input: { username: string; displayName: string; bio: string; photoUrl: string; photoData: string; birthday: string },
 ): Promise<void> {
   if (!db) throw new Error("Firebase не настроен.");
   if (!user.emailVerified) throw new Error("Сначала подтвердите email.");
@@ -114,6 +117,7 @@ export async function updateCentroProfile(
   const displayName = input.displayName.trim();
   const bio = input.bio.trim();
   const photoUrl = input.photoUrl.trim();
+  const photoData = input.photoData.trim();
   const birthday = input.birthday.trim();
   if (!/^[a-z0-9_]{3,24}$/.test(username)) throw new Error("Ник: 3–24 символа, латинские буквы, цифры и _.");
   if (displayName.length < 1 || displayName.length > 50) throw new Error("Имя должно быть длиной от 1 до 50 символов.");
@@ -124,6 +128,8 @@ export async function updateCentroProfile(
       throw new Error("Укажите корректную дату рождения.");
     }
   }
+  if (photoData.length > 440_000) throw new Error("Сожмите фотографию и попробуйте ещё раз.");
+  if (photoData && !photoData.startsWith("data:image/jpeg;base64,")) throw new Error("Не удалось подготовить фотографию.");
   if (photoUrl.length > 2048 || (photoUrl && !/^https?:\/\//i.test(photoUrl))) {
     throw new Error("Ссылка на фото должна начинаться с https:// или http://.");
   }
@@ -137,6 +143,8 @@ export async function updateCentroProfile(
     const profileRef = doc(db!, "users_public", centroId);
     const currentProfile = await transaction.get(profileRef);
     if (!currentProfile.exists()) throw new Error("Публичный профиль не найден.");
+    const avatarRef = doc(db!, "profile_avatars", centroId);
+    const avatarSnapshot = await transaction.get(avatarRef);
     const oldUsername = currentProfile.data().username as string;
     const oldUsernameRef = doc(db!, "usernames", oldUsername);
     const newUsernameRef = doc(db!, "usernames", username);
@@ -149,6 +157,11 @@ export async function updateCentroProfile(
       username, displayName, bio, photoUrl, updatedAt: serverTimestamp(),
     });
     transaction.update(privateRef, { birthday, updatedAt: serverTimestamp() });
+    transaction.set(avatarRef, {
+      data: photoData,
+      createdAt: avatarSnapshot.data()?.createdAt ?? serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
     if (usernameChanged) {
       transaction.delete(oldUsernameRef);
       transaction.set(newUsernameRef, { centroId, createdAt: serverTimestamp() });
