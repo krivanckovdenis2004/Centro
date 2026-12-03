@@ -9,7 +9,7 @@ import { loadProfileAvatar, uploadProfileAvatar } from "@/lib/firebase/avatar";
 import BottomNav from "@/app/components/BottomNav";
 
 function initials(name: string) {
-  return name.trim().split(/\\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "?";
+  return name.trim().split(" ").filter(Boolean).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase() || "?";
 }
 function errorLabel(error: unknown) {
   if (error && typeof error === "object" && "code" in error && (error as {code?:string}).code === "permission-denied") {
@@ -81,7 +81,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     if (!profile?.photoUrl) { setAvatarSrc(""); return; }
-    if (/^https?:\\/\\//i.test(profile.photoUrl)) { setAvatarSrc(profile.photoUrl); return; }
+    if (profile.photoUrl.startsWith("https://") || profile.photoUrl.startsWith("http://")) { setAvatarSrc(profile.photoUrl); return; }
     let active = true;
     let objectUrl = "";
     loadProfileAvatar(profile.photoUrl).then((blob) => {
