@@ -3,9 +3,9 @@
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { auth } from "@/lib/firebase/client";
-import { getPrivacyPreferences, getCentroProfile, updateCentroProfile, type CentroProfile } from "@/lib/firebase/profiles";
+import { getCentroProfile, updateCentroProfile, type CentroProfile } from "@/lib/firebase/profiles";
 import { subscribeToOwnPosts, type CentroPostSummary } from "@/lib/firebase/posts";
-import { loadProfileAvatar, uploadProfileAvatar } from "@/lib/firebase/avatar";
+import { encodeProfileAvatar } from "@/lib/firebase/avatar";
 import BottomNav from "@/app/components/BottomNav";
 
 function initials(name: string) {
@@ -80,20 +80,9 @@ export default function ProfilePage() {
   }, [user, profile]);
 
   useEffect(() => {
-    if (!profile?.photoUrl) { setAvatarSrc(""); return; }
-    if (profile.photoUrl.startsWith("https://") || profile.photoUrl.startsWith("http://")) { setAvatarSrc(profile.photoUrl); return; }
-    let active = true;
-    let objectUrl = "";
-    loadProfileAvatar(profile.photoUrl).then((blob) => {
-      if (!active) return;
-      objectUrl = URL.createObjectURL(blob);
-      setAvatarSrc(objectUrl);
-    }).catch(() => { if (active) setAvatarSrc(""); });
-    return () => {
-      active = false;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    };
-  }, [profile?.photoUrl]);
+    if (!profile) { setAvatarSrc(""); return; }
+    setAvatarSrc(profile.photoData || profile.photoUrl || "");
+  }, [profile?.photoData, profile?.photoUrl]);
 
   useEffect(() => {
     if (!avatarFile) return;
@@ -107,11 +96,8 @@ export default function ProfilePage() {
     if (!user || !profile) return;
     setSaving(true); setError(""); setNotice("");
     try {
-      const privacy = await getPrivacyPreferences(user);
-      const photoUrl = avatarFile
-        ? await uploadProfileAvatar(user, avatarFile, privacy.profilePhotoVisibility)
-        : profile.photoUrl;
-      await updateCentroProfile(user, { username, displayName, bio, photoUrl, birthday });
+      const photoData = avatarFile ? await encodeProfileAvatar(avatarFile) : profile.photoData;
+      await updateCentroProfile(user, { username, displayName, bio, photoUrl: profile.photoUrl, photoData, birthday });
       setProfile(await getCentroProfile(user));
       setAvatarFile(null);
       setEditing(false);
