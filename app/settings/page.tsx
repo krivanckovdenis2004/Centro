@@ -9,7 +9,6 @@ import {
   saveAppearancePreference, savePrivacyPreferences, unblockUsername,
   type AppearancePreference, type CentroProfile, type PrivacyPreferences,
 } from "@/lib/firebase/profiles";
-import { updateProfileAvatarVisibility } from "@/lib/firebase/avatar";
 import BottomNav from "@/app/components/BottomNav";
 
 type SettingsSection = "account" | "privacy" | "devices" | "appearance";
@@ -86,9 +85,6 @@ export default function SettingsPage() {
     if (!user || busy) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      if (profile?.photoUrl.startsWith("avatars/") && next.profilePhotoVisibility !== privacy.profilePhotoVisibility) {
-        await updateProfileAvatarVisibility(user, profile.photoUrl, next.profilePhotoVisibility);
-      }
       await savePrivacyPreferences(user, next);
       setPrivacy(next); setNotice("Настройки конфиденциальности сохранены.");
     } catch (saveError) { setError(getErrorText(saveError)); }
