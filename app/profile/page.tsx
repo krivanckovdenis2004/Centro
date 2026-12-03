@@ -125,9 +125,12 @@ export default function ProfilePage() {
         <div className="workspace-title-row">
           <div><p className="eyebrow">ВАШЕ ПРОСТРАНСТВО</p><h1>Мой профиль</h1></div>
           <button className="publish-button" type="button" onClick={() => {
-            setEditing((value) => !value);
-            setAvatarFile(null); setError(""); setNotice("");
-          }}>{editing ? "Готово" : "Изменить"}</button>
+            if (editing && profile) {
+              setUsername(profile.username); setDisplayName(profile.displayName); setBio(profile.bio);
+              setBirthday(profile.birthday); setAvatarFile(null);
+            } else { setAvatarFile(null); }
+            setEditing((value) => !value); setError(""); setNotice("");
+          }}>{editing ? "Отменить" : "Изменить"}</button>
         </div>
         {error && <p className="workspace-error" role="alert">{error}</p>}
         {notice && <p className="workspace-notice" role="status">{notice}</p>}
