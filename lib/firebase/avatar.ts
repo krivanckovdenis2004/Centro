@@ -1,30 +1,20 @@
-import type { User } from "firebase/auth";
-import { getBlob, ref, updateMetadata, uploadBytes } from "firebase/storage";
-import { storage } from "./client";
-
-export type PhotoVisibility = "everyone" | "nobody";
-
-export async function uploadProfileAvatar(user: User, file: File, visibility: PhotoVisibility): Promise<string> {
-  if (!storage) throw new Error("Firebase Storage не настроен.");
-  if (!user.emailVerified) throw new Error("Сначала подтвердите email.");
+export async function encodeProfileAvatar(file: File): Promise<string> {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
     throw new Error("Выберите изображение JPG, PNG или WebP.");
   }
-  if (file.size > 5 * 1024 * 1024) throw new Error("Размер изображения не должен превышать 5 МБ.");
-  const avatarRef = ref(storage, `avatars/${user.uid}/profile`);
-  await uploadBytes(avatarRef, file, {
-    contentType: file.type,
-    customMetadata: { visibility },
-  });
-  return avatarRef.fullPath;
-}
-
-export async function loadProfileAvatar(path: string): Promise<Blob> {
-  if (!storage) throw new Error("Firebase Storage не настроен.");
-  return getBlob(ref(storage, path));
-}
-
-export async function updateProfileAvatarVisibility(user: User, path: string, visibility: PhotoVisibility): Promise<void> {
-  if (!storage || !path.startsWith(`avatars/${user.uid}/`)) return;
-  await updateMetadata(ref(storage, path), { customMetadata: { visibility } });
+  if (file.size > 5 * 1024 * 1024) throw new Error("Исходное изображение не должно превышать 5 МБ.");
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Не удалось подготовить фотографию.");
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  for (const quality of [0.82, 0.72, 0.62, 0.52, 0.42, 0.32]) {
+    const dataUrl = canvas.toDataURL("image/jpeg", quality);
+    if (dataUrl.length <= 440_000) return dataUrl;
+  }
+  throw new Error("Изображение слишком большое. Выберите более простую фотографию.");
 }
