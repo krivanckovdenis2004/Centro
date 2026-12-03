@@ -49,8 +49,8 @@ export default function AuthPage() {
     if (!auth) throw new Error("Firebase не настроен.");
     const { user } = await createUserWithEmailAndPassword(auth, address, secret);
     const seed = usernameSeed(address);
+    let created = false;
     try {
-      let created = false;
       for (let attempt = 0; attempt < 20 && !created; attempt += 1) {
         const suffix = attempt === 0 ? "" : "_" + String(attempt);
         const username = seed.slice(0, 24 - suffix.length) + suffix;
@@ -62,12 +62,16 @@ export default function AuthPage() {
         }
       }
       if (!created) throw new Error("Не удалось подобрать свободный никнейм. Попробуйте позже.");
-      await sendEmailVerification(user);
-      await signOut(auth);
-      setNotice("Проверьте почту и подтвердите адрес. После этого введите email и пароль здесь, чтобы открыть профиль.");
     } catch (profileError) {
       await deleteUser(user).catch(() => undefined);
       throw profileError;
+    }
+    await signOut(auth);
+    try {
+      await sendEmailVerification(user);
+      setNotice("Проверьте почту и подтвердите адрес. После этого введите email и пароль здесь, чтобы открыть профиль.");
+    } catch {
+      setNotice("Аккаунт создан. Не удалось отправить письмо сейчас; попробуйте войти позже, чтобы отправить подтверждение повторно.");
     }
   }
 
